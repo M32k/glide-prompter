@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:">
+<title>Glide Prompter</title>
+<link rel="stylesheet" href="control.css">
+</head>
+<body>
+<div id="app">
+  <!-- 대본 목록 -->
+  <aside id="sidebar">
+    <header>
+      <h1 data-t="library"></h1>
+      <div class="row">
+        <button id="btn-new" class="btn" data-t="newScript"></button>
+        <button id="btn-import" class="btn" data-t="importFiles"></button>
+      </div>
+    </header>
+    <ul id="lib" role="listbox"></ul>
+    <p id="lib-empty" class="muted small" data-t="emptyLib" hidden></p>
+    <p class="muted small drop-hint" data-t="dropHint"></p>
+    <footer class="row">
+      <button id="btn-export" class="btn ghost" data-t="exportScript"></button>
+      <button id="btn-delete" class="btn ghost danger" data-t="deleteScript"></button>
+    </footer>
+  </aside>
+
+  <!-- 편집기 -->
+  <main id="editor-pane">
+    <div class="title-row">
+      <input id="title" type="text" maxlength="200" spellcheck="false">
+      <span id="save-state" class="muted small"></span>
+    </div>
+    <div class="toolbar">
+      <button class="tool" data-cmd="bold" title="Bold"><b>B</b></button>
+      <button class="tool" data-cmd="italic" title="Italic"><i>I</i></button>
+      <button class="tool" data-cmd="underline" title="Underline"><u>U</u></button>
+      <span class="sep"></span>
+      <span class="muted small" data-t="colorize"></span>
+      <button class="swatch" data-color="#ffffff" style="background:#ffffff"></button>
+      <button class="swatch" data-color="#ff453a" style="background:#ff453a"></button>
+      <button class="swatch" data-color="#ffd60a" style="background:#ffd60a"></button>
+      <button class="swatch" data-color="#32d74b" style="background:#32d74b"></button>
+      <button class="swatch" data-color="#64d2ff" style="background:#64d2ff"></button>
+      <button class="swatch" data-color="#bf5af2" style="background:#bf5af2"></button>
+      <span class="sep"></span>
+      <button class="tool wide" data-cmd="removeFormat" data-t="clearFormat"></button>
+    </div>
+    <div id="editor" contenteditable="true" spellcheck="false"></div>
+  </main>
+
+  <!-- 조작·설정 -->
+  <aside id="panel">
+    <button id="btn-start" class="btn primary big" data-t="start"></button>
+    <div id="transport" class="card">
+      <div class="row">
+        <button id="btn-play" class="btn" data-t="play"></button>
+        <button id="btn-top" class="btn ghost" data-t="toTop"></button>
+      </div>
+      <label class="field">
+        <span><span data-t="speed"></span> <b id="speed-val"></b></span>
+        <input id="speed" type="range" min="-40" max="40" step="1">
+      </label>
+      <input id="seek" type="range" min="0" max="1000" step="1" value="0" aria-label="progress">
+      <div id="perf" class="muted small mono"></div>
+    </div>
+
+    <nav class="tabs">
+      <button class="tab active" data-tab="style" data-t="tabStyle"></button>
+      <button class="tab" data-tab="screen" data-t="tabScreen"></button>
+      <button class="tab" data-tab="keys" data-t="tabKeys"></button>
+    </nav>
+
+    <section class="tabpane" id="tab-style">
+      <label class="field"><span data-t="font"></span>
+        <select id="fontFamily"></select>
+      </label>
+      <label class="field"><span><span data-t="fontSize"></span> <b id="fontSize-val"></b></span>
+        <input id="fontSize" type="range" min="24" max="300" step="2"></label>
+      <label class="field"><span><span data-t="lineHeight"></span> <b id="lineHeight-val"></b></span>
+        <input id="lineHeight" type="range" min="1" max="2.2" step="0.05"></label>
+      <label class="field"><span><span data-t="margin"></span> <b id="margin-val"></b></span>
+        <input id="margin" type="range" min="0" max="30" step="1"></label>
+      <div class="field two">
+        <label class="check"><input id="bold" type="checkbox"> <span data-t="bold"></span></label>
+        <label><span data-t="align"></span>
+          <select id="align"><option value="left" data-t="alignLeft"></option><option value="center" data-t="alignCenter"></option></select>
+        </label>
+      </div>
+      <div class="field two">
+        <label class="color"><input id="textColor" type="color"> <span data-t="textColor"></span></label>
+        <label class="color"><input id="bgColor" type="color"> <span data-t="bgColor"></span></label>
+      </div>
+      <div id="preview"><span>가나다 ABC あいう</span></div>
+    </section>
+
+    <section class="tabpane" id="tab-screen" hidden>
+      <label class="field"><span data-t="display"></span>
+        <select id="displayId"></select></label>
+      <label class="check"><input id="fullscreen" type="checkbox"> <span data-t="fullscreen"></span></label>
+      <label class="check"><input id="pixelSnap" type="checkbox"> <span data-t="pixelSnap"></span></label>
+      <p class="muted small" data-t="pixelSnapHint"></p>
+      <label class="check"><input id="mirrorH" type="checkbox"> <span data-t="mirrorH"></span></label>
+      <label class="check"><input id="mirrorV" type="checkbox"> <span data-t="mirrorV"></span></label>
+      <label class="check"><input id="showMarker" type="checkbox"> <span data-t="marker"></span></label>
+      <label class="field"><span><span data-t="markerPos"></span> <b id="markerPos-val"></b></span>
+        <input id="markerPos" type="range" min="5" max="80" step="1"></label>
+      <label class="color"><input id="markerColor" type="color"> <span data-t="markerColor"></span></label>
+      <label class="field"><span><span data-t="smooth"></span> <b id="smooth-val"></b></span>
+        <input id="smooth" type="range" min="0.05" max="1" step="0.05"></label>
+      <label class="field"><span data-t="countdown"></span>
+        <select id="countdown"></select></label>
+      <label class="field"><span data-t="language"></span>
+        <select id="lang"><option value="ko">한국어</option><option value="en">English</option><option value="ja">日本語</option></select></label>
+      <button id="btn-bench" class="btn" data-t="benchButton"></button>
+      <p class="muted small" data-t="benchHint"></p>
+      <button id="btn-reset" class="btn ghost" data-t="resetSettings"></button>
+    </section>
+
+    <section class="tabpane" id="tab-keys" hidden>
+      <table id="keys"></table>
+    </section>
+    <div id="version" class="muted small"></div>
+  </aside>
+</div>
+<div id="toast"></div>
+<script src="i18n.js"></script>
+<script src="control.js"></script>
+</body>
+</html>
