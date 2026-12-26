@@ -4,7 +4,10 @@
 const I18N = {
   ko: {
     pixelSnap: '글자 선명하게 (픽셀 단위 이동)', pixelSnapHint: '켜면 글자가 흐려졌다 또렷해지는 떨림이 없어집니다. 끄면 예전 방식(소수점 이동)입니다.', subpixelMode: '소수점 이동', benchPeriod: '걸음 반복 주기', benchFrames: '프레임', benchIrregular: '불규칙',
-    benchButton: '속도 테스트 (약 40초)', benchHint: '속도를 5→40까지 올리며 끊김을 재고, 결과 파일을 프로그램(exe) 폴더에 저장합니다.',
+    benchButton: '속도 테스트 (약 40초)', benchHint: '속도를 5→40까지 올리며 끊김을 재고, 결과 파일을 프로그램(exe) 폴더에 저장합니다. 그 폴더에 쓸 수 없으면(NAS 등) 바탕 화면에 저장하고 이유를 함께 적습니다.',
+    evenSteps: '고른 걸음 (박자 떨림 줄이기)', evenStepsHint: '글자 선명하게를 켰을 때 느린 속도에서 "툭툭" 끊겨 보이면 켜 보세요. 걸음 크기가 고르게 맞춰지는 대신 이웃한 속도 단계가 같은 빠르기가 될 수 있습니다.',
+    benchSpread: '프레임당 걸음', benchWarn: '주의', benchWarnNote: '끊김은 없지만, 노란색 속도에서는 프레임마다 걸음 크기가 달라 글자가 "툭툭" 끊겨 보일 수 있습니다. 화면 탭의 "고른 걸음"을 켜면 줄어듭니다.',
+    benchNotFull: '전체 화면 전환이 끝나기 전에 측정했습니다. 결과가 정확하지 않을 수 있으니 다시 실행해 보세요.', benchFallback: '프로그램 폴더에 저장하지 못해 다른 곳에 저장했습니다:',
     benchRunning: '속도 테스트 중', benchTitle: '속도 테스트 결과', benchPass: '합격', benchFail: '불합격',
     benchJitter: '간격 흔들림(ms)', benchMaxGap: '최대 간격(ms)', benchMissed: '놓친 프레임', benchUneven: '이동 차이',
     benchSaved: '결과 파일을 저장했습니다:', benchSaveFailed: '결과 파일을 저장하지 못했습니다:', benchClose: '아무 키나 누르면 닫힙니다 (Esc: 프롬프터 닫기)',
@@ -50,7 +53,10 @@ const I18N = {
   },
   en: {
     pixelSnap: 'Crisp text (whole-pixel motion)', pixelSnapHint: 'Keeps text edges sharp while scrolling. Off = previous sub-pixel motion.', subpixelMode: 'Sub-pixel motion', benchPeriod: 'Step cycle', benchFrames: ' frames', benchIrregular: 'Irregular',
-    benchButton: 'Speed test (about 40 s)', benchHint: 'Runs speeds 5→40, measures stutter and saves a report next to the program (exe).',
+    benchButton: 'Speed test (about 40 s)', benchHint: 'Runs speeds 5→40, measures stutter and saves a report next to the program (exe). If that folder is not writable (e.g. a NAS), it saves to the desktop and notes why.',
+    evenSteps: 'Even steps (less beat judder)', evenStepsHint: 'With crisp text on, turn this on if slow speeds look steppy. Steps become even, but neighbouring speed levels may share the same speed.',
+    benchSpread: 'Step per frame', benchWarn: 'Caution', benchWarnNote: 'No dropped frames, but at the yellow speeds the step size changes from frame to frame and text may look steppy. Turn on "Even steps" in the Screen tab.',
+    benchNotFull: 'Measured before full screen had finished. Run the test again for accurate results.', benchFallback: 'Could not save next to the program, saved elsewhere:',
     benchRunning: 'Speed test', benchTitle: 'Speed test result', benchPass: 'Pass', benchFail: 'Fail',
     benchJitter: 'Jitter (ms)', benchMaxGap: 'Max gap (ms)', benchMissed: 'Missed frames', benchUneven: 'Unevenness',
     benchSaved: 'Report saved:', benchSaveFailed: 'Could not save report:', benchClose: 'Press any key to close (Esc: close prompter)',
@@ -96,7 +102,10 @@ const I18N = {
   },
   ja: {
     pixelSnap: '文字をくっきり (ピクセル単位で移動)', pixelSnapHint: 'オンにすると文字がぼやけたりくっきりしたりする揺れがなくなります。オフは従来の小数点移動です。', subpixelMode: '小数点移動', benchPeriod: '歩幅の周期', benchFrames: 'フレーム', benchIrregular: '不規則',
-    benchButton: '速度テスト (約40秒)', benchHint: '速度を5→40まで上げてカクつきを測定し、結果をプログラム(exe)のフォルダーに保存します。',
+    benchButton: '速度テスト (約40秒)', benchHint: '速度を5→40まで上げてカクつきを測定し、結果をプログラム(exe)のフォルダーに保存します。書き込めない場合(NASなど)はデスクトップに保存し、理由も記録します。',
+    evenSteps: '歩幅をそろえる (拍のカクつきを抑える)', evenStepsHint: '文字をくっきりをオンにして、遅い速度でカクカク見える場合にオンにしてください。歩幅はそろいますが、隣り合う速度段階が同じ速さになることがあります。',
+    benchSpread: '1フレームの歩幅', benchWarn: '注意', benchWarnNote: 'コマ落ちはありませんが、黄色の速度ではフレームごとに歩幅が変わり、文字がカクカク見えることがあります。画面タブの「歩幅をそろえる」をオンにすると軽減します。',
+    benchNotFull: '全画面への切り替えが終わる前に測定しました。もう一度実行してください。', benchFallback: 'プログラムのフォルダーに保存できず、別の場所に保存しました:',
     benchRunning: '速度テスト中', benchTitle: '速度テスト結果', benchPass: '合格', benchFail: '不合格',
     benchJitter: '間隔の揺れ(ms)', benchMaxGap: '最大間隔(ms)', benchMissed: 'コマ落ち', benchUneven: '移動のばらつき',
     benchSaved: '結果ファイルを保存しました:', benchSaveFailed: '結果ファイルを保存できませんでした:', benchClose: '何かキーを押すと閉じます (Esc: プロンプターを閉じる)',

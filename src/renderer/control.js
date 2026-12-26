@@ -350,7 +350,7 @@ $('btn-bench').addEventListener('click', async () => {
   updateStartButton();
 });
 api.prompter.onBenchDone((r) => {
-  toast(fmt(T.benchToast, { r: r.pass ? T.benchPass : T.benchFail, f: r.path || '-' }));
+  toast(fmt(T.benchToast, { r: !r.pass ? T.benchFail : r.warn ? T.benchWarn : T.benchPass, f: r.path || '-' }));
 });
 
 $('btn-start').addEventListener('click', () => {
@@ -399,7 +399,7 @@ const RANGE_LABEL = {
   smooth: (v) => (+v).toFixed(2) + (T.seconds || 's'),
 };
 const INPUTS = ['speed', 'fontSize', 'lineHeight', 'margin', 'bold', 'align', 'textColor', 'bgColor', 'fontFamily',
-  'displayId', 'fullscreen', 'pixelSnap', 'mirrorH', 'mirrorV', 'showMarker', 'markerPos', 'markerColor', 'smooth', 'countdown', 'lang'];
+  'displayId', 'fullscreen', 'pixelSnap', 'evenSteps', 'mirrorH', 'mirrorV', 'showMarker', 'markerPos', 'markerColor', 'smooth', 'countdown', 'lang'];
 
 function syncInputs(keys = INPUTS) {
   for (const k of keys) {

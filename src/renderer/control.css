@@ -100,3 +100,6 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
   transition: opacity .2s, transform .2s; max-width: 70vw; box-shadow: 0 6px 24px rgba(0,0,0,.4);
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* 하위 옵션(글자 선명하게 → 고른 걸음) 들여쓰기 */
+.check.sub { margin-left: 22px; }

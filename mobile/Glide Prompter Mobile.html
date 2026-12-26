@@ -1,0 +1,1484 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#16181d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Glide Prompter Mobile</title>
+<meta name="claude:search" content="폰을 프롬프터 화면으로 쓰는 모바일 텔레프롬프터입니다. RTF·TXT 대본을 불러오거나 직접 써서, 검은 화면에 큰 글씨로 부드럽게 흘려 보여 줍니다. 탭으로 재생·정지, 밀어서 속도, 두 손가락으로 글자 크기를 바꾸고, 반사판용 좌우 반전과 읽기 표시선, 속도 테스트, 전체 백업·복원을 지원합니다. Teleprompter, autocue, prompter app.">
+<style>
+:root {
+  --ui: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Noto Sans CJK KR", "Hiragino Sans", system-ui, sans-serif;
+  --bg: #16181d; --panel: #1d2027; --card: #242832; --line: #2f3440;
+  --fg: #e8eaf0; --muted: #8a91a0; --accent: #4f8cff; --danger: #ff5c5c; --warn: #ffcc00; --ok: #32d74b;
+  --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
+  /* 프롬프터 */
+  --fallback: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Noto Sans CJK KR", "Hiragino Sans", "Yu Gothic", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font: var(--fallback); --size: 44px; --lh: 1.35; --pfg: #fff; --pbg: #000;
+  --margin: 6vw; --weight: 400; --align: left; --marker: #ff3b30;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 16px/1.45 var(--ui); overscroll-behavior: none; }
+button, input, select { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+
+/* ── 화면(뷰) ── */
+.view { position: fixed; inset: 0; display: flex; flex-direction: column; background: var(--bg); }
+.bar {
+  display: flex; align-items: center; gap: 8px; min-height: 56px;
+  padding: calc(8px + var(--sat)) calc(12px + var(--sar)) 8px calc(12px + var(--sal));
+  background: var(--panel); border-bottom: 1px solid var(--line); flex: none;
+}
+.bar h1 { font-size: 19px; margin: 0; flex: 1; font-weight: 800; letter-spacing: -.01em; }
+.scroll { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 12px calc(12px + var(--sar)) calc(24px + var(--sab)) calc(12px + var(--sal)); }
+.icon { width: 44px; height: 44px; border-radius: 12px; border: none; background: transparent; font-size: 22px; display: grid; place-items: center; flex: none; }
+.icon:active { background: var(--card); }
+.btn { min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); font-weight: 600; }
+.btn:active { filter: brightness(1.25); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.danger { color: var(--danger); background: transparent; }
+.btn.wide { width: 100%; }
+.btn:disabled { opacity: .45; }
+.row { display: flex; gap: 8px; }
+.row > .btn { flex: 1; }
+
+/* 목록 */
+.list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.item { display: flex; align-items: center; gap: 8px; background: var(--card); border-radius: 14px; padding: 6px 6px 6px 14px; }
+.item .meta { flex: 1; min-width: 0; padding: 8px 0; }
+.item .t { display: block; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .d { font-size: 12px; color: var(--muted); }
+.item .play { width: 48px; height: 48px; border-radius: 12px; border: none; background: var(--accent); color: #fff; font-size: 20px; }
+.empty { text-align: center; padding: 40px 12px; color: var(--muted); }
+.banner { background: #3a2f12; color: #ffd966; padding: 10px 12px; border-radius: 10px; font-size: 13px; margin-bottom: 10px; }
+
+/* 편집 */
+#title { flex: 1; min-width: 0; font-size: 17px; font-weight: 700; background: transparent; border: 1px solid transparent; border-radius: 10px; padding: 8px; }
+#title:focus { border-color: var(--line); outline: none; }
+.toolbar { scrollbar-width: none; display: flex; gap: 6px; align-items: center; padding: 8px calc(12px + var(--sar)) 8px calc(12px + var(--sal)); overflow-x: auto; flex: none; border-bottom: 1px solid var(--line); }
+.tool { min-width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); flex: none; }
+.tool.wide { padding: 0 12px; }
+.swatch { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--line); flex: none; padding: 0; }
+.sep { width: 1px; height: 24px; background: var(--line); flex: none; margin: 0 2px; }
+#editor {
+  flex: 1; overflow: auto; padding: 16px calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal));
+  background: #0c0d10; color: #fff; font-size: 19px; line-height: 1.6; outline: none;
+  white-space: pre-wrap; overflow-wrap: anywhere; word-break: keep-all; -webkit-user-select: text; user-select: text;
+}
+.edit-foot { display: flex; gap: 8px; padding: 8px calc(12px + var(--sar)) calc(8px + var(--sab)) calc(12px + var(--sal)); background: var(--panel); border-top: 1px solid var(--line); flex: none; }
+.edit-foot .btn { flex: 1; }
+#save-state { font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+/* 설정 */
+.group { background: var(--card); border-radius: 14px; padding: 6px 14px; margin-bottom: 14px; }
+.group h2 { font-size: 13px; color: var(--muted); margin: 8px 0 2px; font-weight: 700; letter-spacing: .02em; }
+.field { display: flex; align-items: center; gap: 12px; min-height: 50px; border-bottom: 1px solid var(--line); }
+.field:last-child { border-bottom: none; }
+.field > span { flex: 1; }
+.field.col { flex-direction: column; align-items: stretch; gap: 4px; padding: 10px 0; }
+.field.col > span { display: flex; justify-content: space-between; }
+.field b { font-weight: 600; }
+.field select { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; max-width: 55%; }
+.field input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; }
+.field input[type=color] { width: 44px; height: 32px; border: 1px solid var(--line); border-radius: 8px; background: none; padding: 0; }
+.hint { font-size: 12px; color: var(--muted); padding: 0 0 10px; margin: 0; }
+/* 스위치 */
+.sw { position: relative; width: 50px; height: 30px; flex: none; }
+.sw input { opacity: 0; width: 0; height: 0; position: absolute; }
+.sw i { position: absolute; inset: 0; background: #3a3f4b; border-radius: 99px; transition: background .15s; }
+.sw i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.sw input:checked + i { background: var(--ok); }
+.sw input:checked + i::after { transform: translateX(20px); }
+.help { font-size: 14px; }
+.help td { padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.help td:first-child { white-space: nowrap; color: #b9c3d6; padding-right: 12px; }
+
+/* 알림 */
+#toast {
+  position: fixed; left: 50%; bottom: calc(24px + var(--sab)); transform: translate(-50%, 20px);
+  background: #2b3448; padding: 10px 16px; border-radius: 12px; opacity: 0; pointer-events: none;
+  transition: opacity .2s, transform .2s; max-width: 88vw; z-index: 50; box-shadow: 0 6px 24px rgba(0,0,0,.4); font-size: 14px;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ── 프롬프터 ── */
+#prompter { position: fixed; inset: 0; background: var(--pbg); z-index: 20; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+#stage { position: absolute; inset: 0; overflow: hidden; contain: strict; touch-action: none; }
+#scroller {
+  position: absolute; left: 0; right: 0; top: 0;
+  will-change: transform; transform: translate3d(0, 0, 0); backface-visibility: hidden;
+  background: var(--pbg); contain: layout style;
+}
+#ptext {
+  padding: 0 calc(var(--margin) + var(--sar)) 0 calc(var(--margin) + var(--sal));
+  font-family: var(--font); font-size: var(--size); line-height: var(--lh); font-weight: var(--weight);
+  text-align: var(--align); color: var(--pfg); white-space: pre-wrap; overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+}
+#ptext .p { min-height: calc(var(--size) * var(--lh)); }
+#ptext .p.ko { word-break: keep-all; }
+#marker {
+  position: absolute; left: 0; right: 0; top: 30%; pointer-events: none;
+  background: color-mix(in srgb, var(--marker) 12%, transparent);
+  border-top: 2px solid color-mix(in srgb, var(--marker) 55%, transparent);
+  border-bottom: 2px solid color-mix(in srgb, var(--marker) 55%, transparent);
+}
+#marker::before, #marker::after { content: ""; position: absolute; top: 50%; transform: translateY(-50%); border-top: 14px solid transparent; border-bottom: 14px solid transparent; }
+#marker::before { left: 0; border-left: 20px solid var(--marker); }
+#marker::after { right: 0; border-right: 20px solid var(--marker); }
+#hud {
+  position: absolute; left: 50%; transform: translateX(-50%); top: calc(64px + var(--sat)); padding: 8px 14px; border-radius: 12px; text-align: center;
+  background: rgba(30,30,30,.8); color: #fff; font: 600 17px/1.3 var(--fallback); opacity: 0; transition: opacity .25s;
+  pointer-events: none; white-space: pre-line; max-width: 86vw; z-index: 6;
+}
+#hud.show { opacity: 1; }
+#pcount { position: absolute; inset: 0; display: grid; place-items: center; font: 800 28vmin/1 var(--fallback); color: var(--marker); pointer-events: none; text-shadow: 0 0 30px rgba(0,0,0,.8); }
+#progress { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255,255,255,.08); }
+#progress-bar { height: 100%; background: var(--marker); opacity: .7; transform-origin: 0 0; transform: scaleX(0); will-change: transform; }
+/* 일시정지 중 조작판 (반전되지 않도록 stage 밖) */
+#pc {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 5;
+  padding: 10px calc(10px + var(--sar)) calc(12px + var(--sab)) calc(10px + var(--sal));
+  background: linear-gradient(to top, rgba(10,11,14,.96) 70%, rgba(10,11,14,0));
+  display: flex; flex-direction: column; gap: 8px; touch-action: manipulation;
+}
+#pc .r { display: flex; gap: 8px; align-items: center; justify-content: center; }
+#pc button { min-width: 48px; height: 48px; white-space: nowrap; flex: none; border-radius: 14px; border: 1px solid #3a3f4b; background: #22262f; color: #fff; font-size: 17px; font-weight: 700; padding: 0 12px; }
+#pc button:active { background: #343a47; }
+#pc .play { background: var(--accent); border-color: var(--accent); min-width: 110px; font-size: 20px; }
+#pc .r2 button { flex: 1 1 0; min-width: 0; padding: 0 4px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
+#pc .r2 #pc-small, #pc .r2 #pc-big { flex: 0 0 48px; font-size: 16px; }
+#pc .r, #pc .r2 { max-width: 560px; margin: 0 auto; width: 100%; }
+#pc .val { min-width: 64px; text-align: center; color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; }
+#pc .lab { color: var(--muted); font-size: 12px; text-align: center; }
+#pc-top { position: absolute; left: 0; right: 0; top: 0; z-index: 5; display: flex; justify-content: space-between; padding: calc(8px + var(--sat)) calc(10px + var(--sar)) 8px calc(10px + var(--sal)); background: linear-gradient(to bottom, rgba(10,11,14,.9), rgba(10,11,14,0)); }
+#pc-top button { height: 44px; min-width: 44px; border-radius: 12px; border: none; background: rgba(40,44,54,.9); color: #fff; font-size: 18px; padding: 0 12px; }
+#pc-top .gest { color: var(--muted); font-size: 12px; align-self: center; text-align: center; flex: 1; padding: 0 8px; }
+/* 속도 테스트 결과 */
+#bench { position: absolute; inset: 0; z-index: 10; background: #12141a; overflow: auto; padding: calc(16px + var(--sat)) calc(14px + var(--sar)) calc(16px + var(--sab)) calc(14px + var(--sal)); font-size: 14px; }
+#bench h2 { margin: 0 0 6px; font-size: 22px; }
+#bench table { width: 100%; border-collapse: collapse; margin: 12px 0; font-variant-numeric: tabular-nums; font-size: 13px; }
+#bench th, #bench td { padding: 6px 4px; border-bottom: 1px solid #2f3440; text-align: right; }
+#bench th { color: var(--muted); font-weight: 600; }
+#bench .ok { color: var(--ok); font-weight: 700; } #bench .bad { color: var(--danger); font-weight: 700; } #bench .warn { color: var(--warn); font-weight: 700; }
+#bench .note { color: #ffd966; }
+body.hide-cursor #prompter, body.hide-cursor #prompter * { cursor: none; }
+.toolbar::-webkit-scrollbar { display: none; }
+#pc-top .gest { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#dlg { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.55); display: grid; place-items: center; padding: 20px; }
+#dlg .box { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 20px; width: min(420px, 100%); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+#dlg p { margin: 0 0 16px; white-space: pre-line; }
+#dlg .btns { display: flex; flex-direction: column; gap: 8px; }
+</style>
+</head>
+<body>
+
+<!-- 대본 목록 -->
+<section id="v-list" class="view">
+  <div class="bar"><h1>Glide Prompter</h1><button class="icon" id="to-settings" aria-label="settings">⚙︎</button></div>
+  <div class="scroll">
+    <div id="store-warn" class="banner" hidden>
+      <div id="store-warn-msg"></div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="warn-backup" data-t="backupSave"></button><button class="btn" id="warn-restore" data-t="backupLoad"></button></div>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="btn-new"></button>
+      <button class="btn" id="btn-import"></button>
+    </div>
+    <input id="file" type="file" accept=".rtf,.txt,text/plain,text/rtf,application/rtf" multiple hidden>
+    <input id="backup-file" type="file" accept=".json,application/json" hidden>
+    <ul class="list" id="lib"></ul>
+    <p class="empty" id="lib-empty" hidden></p>
+  </div>
+</section>
+
+<!-- 편집 -->
+<section id="v-edit" class="view" hidden>
+  <div class="bar">
+    <button class="icon" id="edit-back" aria-label="back">‹</button>
+    <input id="title" type="text" maxlength="200" spellcheck="false" enterkeyhint="done">
+    <span id="save-state"></span>
+  </div>
+  <div class="toolbar">
+    <button class="tool" data-cmd="bold"><b>B</b></button>
+    <button class="tool" data-cmd="italic"><i>I</i></button>
+    <button class="tool" data-cmd="underline"><u>U</u></button>
+    <span class="sep"></span>
+    <button class="swatch" data-color="#ffffff" style="background:#ffffff"></button>
+    <button class="swatch" data-color="#ff453a" style="background:#ff453a"></button>
+    <button class="swatch" data-color="#ffd60a" style="background:#ffd60a"></button>
+    <button class="swatch" data-color="#32d74b" style="background:#32d74b"></button>
+    <button class="swatch" data-color="#64d2ff" style="background:#64d2ff"></button>
+    <span class="sep"></span>
+    <button class="tool wide" data-cmd="removeFormat" data-t="clearFormat"></button>
+  </div>
+  <div id="editor" contenteditable="true" spellcheck="false"></div>
+  <div class="edit-foot">
+    <button class="btn danger" id="btn-delete"></button>
+    <button class="btn" id="btn-export"></button>
+    <button class="btn primary" id="btn-start"></button>
+  </div>
+</section>
+
+<!-- 설정 -->
+<section id="v-settings" class="view" hidden>
+  <div class="bar"><button class="icon" id="settings-back" aria-label="back">‹</button><h1 data-t="settings"></h1></div>
+  <div class="scroll">
+    <div class="group">
+      <h2 data-t="gText"></h2>
+      <label class="field col"><span><span data-t="fontSize"></span><b id="fontSize-val"></b></span><input id="fontSize" type="range" min="20" max="160" step="2"></label>
+      <label class="field col"><span><span data-t="lineHeight"></span><b id="lineHeight-val"></b></span><input id="lineHeight" type="range" min="1" max="2.2" step="0.05"></label>
+      <label class="field col"><span><span data-t="margin"></span><b id="margin-val"></b></span><input id="margin" type="range" min="0" max="25" step="1"></label>
+      <label class="field"><span data-t="font"></span><select id="fontFamily"></select></label>
+      <label class="field"><span data-t="bold"></span><span class="sw"><input id="bold" type="checkbox"><i></i></span></label>
+      <label class="field"><span data-t="align"></span><select id="align"><option value="left" data-t="alignLeft"></option><option value="center" data-t="alignCenter"></option></select></label>
+      <label class="field"><span data-t="textColor"></span><input id="textColor" type="color"></label>
+      <label class="field"><span data-t="bgColor"></span><input id="bgColor" type="color"></label>
+    </div>
+    <div class="group">
+      <h2 data-t="gMotion"></h2>
+      <label class="field"><span data-t="pixelSnap"></span><span class="sw"><input id="pixelSnap" type="checkbox"><i></i></span></label>
+      <p class="hint" data-t="pixelSnapHint"></p>
+      <label class="field"><span data-t="evenSteps"></span><span class="sw"><input id="evenSteps" type="checkbox"><i></i></span></label>
+      <p class="hint" data-t="evenStepsHint"></p>
+      <label class="field col"><span><span data-t="smooth"></span><b id="smooth-val"></b></span><input id="smooth" type="range" min="0.05" max="1" step="0.05"></label>
+      <label class="field"><span data-t="countdown"></span><select id="countdown"></select></label>
+    </div>
+    <div class="group">
+      <h2 data-t="gScreen"></h2>
+      <label class="field"><span data-t="showMarker"></span><span class="sw"><input id="showMarker" type="checkbox"><i></i></span></label>
+      <label class="field col"><span><span data-t="markerPos"></span><b id="markerPos-val"></b></span><input id="markerPos" type="range" min="5" max="80" step="1"></label>
+      <label class="field"><span data-t="markerColor"></span><input id="markerColor" type="color"></label>
+      <label class="field"><span data-t="mirrorH"></span><span class="sw"><input id="mirrorH" type="checkbox"><i></i></span></label>
+      <label class="field"><span data-t="mirrorV"></span><span class="sw"><input id="mirrorV" type="checkbox"><i></i></span></label>
+      <label class="field"><span data-t="fullscreen"></span><span class="sw"><input id="fullscreen" type="checkbox"><i></i></span></label>
+      <label class="field"><span data-t="keepAwake"></span><span class="sw"><input id="keepAwake" type="checkbox"><i></i></span></label>
+      <p class="hint" data-t="keepAwakeHint"></p>
+      <label class="field"><span data-t="language"></span><select id="lang"><option value="ko">한국어</option><option value="en">English</option><option value="ja">日本語</option></select></label>
+    </div>
+    <div class="group">
+      <h2 data-t="gBackup"></h2>
+      <p class="hint" style="padding-top:8px" data-t="backupHint"></p>
+      <div class="row" style="margin-bottom:10px"><button class="btn" id="btn-backup" data-t="backupSave"></button><button class="btn" id="btn-restore" data-t="backupLoad"></button></div>
+    </div>
+    <div class="group">
+      <h2 data-t="gTest"></h2>
+      <p class="hint" style="padding-top:8px" data-t="benchHint"></p>
+      <button class="btn wide" id="btn-bench" data-t="benchButton" style="margin-bottom:10px"></button>
+    </div>
+    <div class="group">
+      <h2 data-t="gHelp"></h2>
+      <table class="help" id="help"></table>
+    </div>
+    <button class="btn wide danger" id="btn-reset" data-t="resetSettings"></button>
+    <p class="muted small" style="text-align:center;margin-top:16px" id="version"></p>
+  </div>
+</section>
+
+<!-- 프롬프터 -->
+<section id="prompter" hidden>
+  <div id="stage">
+    <div id="scroller"><div id="ptext"></div></div>
+    <div id="marker"></div>
+    <div id="pcount" hidden></div>
+    <div id="hud"></div>
+    <div id="progress"><div id="progress-bar"></div></div>
+  </div>
+  <div id="pc-top">
+    <button id="pc-close" aria-label="close">✕</button>
+    <span class="gest" data-t="gestHint"></span>
+    <button id="pc-top-btn" data-t="toTop"></button>
+  </div>
+  <div id="pc">
+    <div class="r">
+      <button id="pc-slow" aria-label="slower">−</button>
+      <div><div class="val" id="pc-speed"></div><div class="lab" data-t="speed"></div></div>
+      <button id="pc-fast" aria-label="faster">＋</button>
+      <button class="play" id="pc-play">▶</button>
+    </div>
+    <div class="r r2">
+      <button id="pc-small" aria-label="smaller">A−</button>
+      <button id="pc-big" aria-label="bigger">A＋</button>
+      <button id="pc-mirror" data-t="mirrorShort"></button>
+      <button id="pc-flip" data-t="flipShort"></button>
+      <button id="pc-even" data-t="evenShort"></button>
+    </div>
+  </div>
+  <div id="bench" hidden></div>
+</section>
+
+<div id="toast"></div>
+<div id="dlg" hidden><div class="box"><p id="dlg-msg"></p><div class="btns" id="dlg-btns"></div></div></div>
+
+<script>
+'use strict';
+// ═════════════════════════════════════════════════════════════
+// Glide Prompter Mobile 1.0.2 — 폰을 프롬프터 화면으로 쓰는 단일 HTML 판
+// 스크롤 엔진은 PC판 1.0.3과 같다(픽셀 단위 이동·고른 걸음·주사율 자동 측정).
+// ═════════════════════════════════════════════════════════════
+const VERSION = '1.0.2';
+const $ = (id) => document.getElementById(id);
+
+// ── 문구 ───────────────────────────────────────────────────────
+const I18N = {
+  ko: {
+    gBackup: '백업', backupHint: '모든 대본과 설정을 파일 하나로 저장했다가 다시 불러옵니다. 브라우저가 저장을 못 하거나 다른 폰으로 옮길 때 쓰세요.', backupSave: '백업 파일 만들기', backupLoad: '백업 불러오기', backupHow: '백업 파일에 대본 {n}개가 있습니다. 어떻게 불러올까요?', backupMerge: '합치기 (지금 대본에 추가)', backupReplace: '바꾸기 (지금 대본·설정을 모두 교체)', backupDone: '대본 {n}개를 불러왔습니다', backupBad: '백업 파일이 아니거나 손상되었습니다', backupSaved: '백업 파일을 저장했습니다', backupCopyOffer: '파일 저장이 안 되면 "백업 내용 복사"로 메모 앱 등에 붙여 두세요.', backupCopy: '백업 내용 복사', backupFile: '파일로 저장',
+    cancel: '취소', ok: '확인', exportTitle: '어떤 형식으로 내보낼까요?', exportRtf: 'RTF 파일로 저장', exportTxt: 'TXT 파일로 저장', copyText: '글자만 복사', copied: '복사했습니다', copyFail: '복사하지 못했습니다', downloadFail: '이 화면에서는 파일 저장이 막혀 있을 수 있습니다. 안 되면 "복사"를 쓰세요.', benchCopy: '결과 복사',
+    newScript: '＋ 새 대본', importFiles: '파일 불러오기', untitled: '제목 없음', titlePlaceholder: '대본 제목',
+    emptyLib: '대본이 없습니다.\n"새 대본"으로 쓰거나 RTF·TXT 파일을 불러오세요.',
+    saved: '저장됨', unsaved: '저장 안 됨', start: '▶ 시작', exportScript: '내보내기', deleteScript: '삭제',
+    deleteConfirm: '"{t}" 대본을 삭제할까요? 되돌릴 수 없습니다.', exportAsk: 'RTF로 내보낼까요? (취소하면 TXT)',
+    imported: '{n}개 대본을 불러왔습니다', importFailed: '불러오지 못한 파일: {f}', clearFormat: '서식 지우기',
+    settings: '설정', gText: '글자', gMotion: '움직임', gScreen: '화면', gTest: '속도 테스트', gHelp: '조작 방법',
+    fontSize: '글자 크기', lineHeight: '줄 간격', margin: '좌우 여백', font: '글꼴', fontDefault: '기본 글꼴', bold: '굵게',
+    align: '정렬', alignLeft: '왼쪽', alignCenter: '가운데', textColor: '글자색', bgColor: '배경색',
+    pixelSnap: '글자 선명하게 (픽셀 단위 이동)', pixelSnapHint: '글자가 흐려졌다 또렷해지며 떨려 보이는 현상을 막습니다.',
+    evenSteps: '고른 걸음 (박자 떨림 줄이기)', evenStepsHint: '느린 속도에서 "툭툭" 끊겨 보이면 켜세요. 대신 이웃한 속도 단계가 같은 빠르기가 될 수 있습니다.',
+    smooth: '가감속 부드러움', countdown: '시작 카운트다운', seconds: '초', off: '끄기',
+    showMarker: '읽기 표시선', markerPos: '표시선 위치', markerColor: '표시선 색', mirrorH: '좌우 반전', mirrorV: '상하 반전',
+    fullscreen: '전체 화면으로 열기', keepAwake: '화면 꺼짐 방지', keepAwakeHint: '프롬프터를 여는 동안 화면이 꺼지지 않게 합니다. 링크(https)로 열어야 동작하는 브라우저가 많습니다.',
+    language: '언어', resetSettings: '설정 초기화', resetConfirm: '모든 설정을 처음 상태로 되돌릴까요? (대본은 그대로)',
+    benchButton: '속도 테스트 (약 40초)', benchHint: '선택한(또는 첫) 대본으로 속도를 5→40까지 올리며 끊김을 잽니다.',
+    benchNoScript: '먼저 대본을 하나 만들어 주세요.',
+    storeFail: '이 브라우저에서는 대본·설정이 저장되지 않습니다. 파일로 직접 열었다면 링크로 열어 보세요. 지금 화면을 닫으면 내용이 사라집니다.',
+    speed: '속도', toTop: '⤒ 처음', mirrorShort: '⇋ 좌우', flipShort: '⇅ 상하', evenShort: '고른 걸음', on: '켬',
+    paused: '일시정지', end: '끝', start2: '처음', fontSizeHud: '글자 크기',
+    gestHint: '탭: 재생/정지 · 위아래로 끌기: 이동 · 좌우로 밀기: 속도 · 두 손가락: 글자 크기',
+    hintKeys: '탭하면 재생됩니다',
+    benchRunning: '속도 테스트 중', benchTitle: '속도 테스트 결과', benchPass: '합격', benchFail: '불합격', benchWarn: '주의',
+    benchJitter: '흔들림ms', benchMissed: '놓친', benchSpread: '프레임당 걸음', benchWarnNote: '끊김은 없지만, 노란색 속도에서는 걸음 크기가 달라 "툭툭" 끊겨 보일 수 있습니다. "고른 걸음"을 켜 보세요.',
+    benchSaveJson: '결과 저장 (JSON)', benchSaveTxt: '결과 저장 (TXT)', benchClose: '닫기', benchDisplay: '화면',
+    help: [
+      ['탭', '재생 · 일시정지'], ['위아래로 끌기', '대본을 손으로 앞뒤로 이동'], ['오른쪽/왼쪽으로 밀기', '속도 올리기/내리기'],
+      ['두 손가락 벌리기/모으기', '글자 크기'], ['일시정지 중 아래 버튼', '속도·글자 크기·좌우/상하 반전·고른 걸음'],
+      ['✕ 또는 뒤로 가기', '프롬프터 닫기'], ['블루투스 키보드·리모컨', 'Space 재생 · ↑↓ 속도 · +/− 글자 · M 좌우 · V 상하 · Esc 닫기'],
+    ],
+  },
+  en: {
+    gBackup: 'Backup', backupHint: 'Save all scripts and settings to one file and load them back. Use it when the browser cannot keep data or to move to another phone.', backupSave: 'Create backup file', backupLoad: 'Load backup', backupHow: 'The backup has {n} script(s). How should it be loaded?', backupMerge: 'Merge (add to current scripts)', backupReplace: 'Replace (all current scripts and settings)', backupDone: 'Loaded {n} script(s)', backupBad: 'Not a backup file, or it is damaged', backupSaved: 'Backup saved', backupCopyOffer: 'If saving a file does not work, use "Copy backup" and paste it into a notes app.', backupCopy: 'Copy backup', backupFile: 'Save as file',
+    cancel: 'Cancel', ok: 'OK', exportTitle: 'Export as?', exportRtf: 'Save RTF file', exportTxt: 'Save TXT file', copyText: 'Copy text only', copied: 'Copied', copyFail: 'Could not copy', downloadFail: 'Saving files may be blocked here. If nothing happens, use "Copy".', benchCopy: 'Copy result',
+    newScript: '＋ New script', importFiles: 'Import files', untitled: 'Untitled', titlePlaceholder: 'Script title',
+    emptyLib: 'No scripts yet.\nWrite one with "New script" or import RTF/TXT files.',
+    saved: 'Saved', unsaved: 'Unsaved', start: '▶ Start', exportScript: 'Export', deleteScript: 'Delete',
+    deleteConfirm: 'Delete "{t}"? This cannot be undone.', exportAsk: 'Export as RTF? (Cancel = TXT)',
+    imported: 'Imported {n} script(s)', importFailed: 'Could not import: {f}', clearFormat: 'Clear',
+    settings: 'Settings', gText: 'Text', gMotion: 'Motion', gScreen: 'Screen', gTest: 'Speed test', gHelp: 'Controls',
+    fontSize: 'Font size', lineHeight: 'Line spacing', margin: 'Side margin', font: 'Font', fontDefault: 'Default', bold: 'Bold',
+    align: 'Align', alignLeft: 'Left', alignCenter: 'Center', textColor: 'Text color', bgColor: 'Background',
+    pixelSnap: 'Crisp text (whole-pixel motion)', pixelSnapHint: 'Keeps text edges from shimmering while scrolling.',
+    evenSteps: 'Even steps (less beat judder)', evenStepsHint: 'Turn on if slow speeds look steppy. Neighbouring speed levels may share a speed.',
+    smooth: 'Speed easing', countdown: 'Countdown', seconds: 's', off: 'Off',
+    showMarker: 'Reading marker', markerPos: 'Marker position', markerColor: 'Marker color', mirrorH: 'Mirror horizontally', mirrorV: 'Flip vertically',
+    fullscreen: 'Open full screen', keepAwake: 'Keep screen on', keepAwakeHint: 'Stops the screen from sleeping while the prompter is open. Many browsers need the page opened from a link (https).',
+    language: 'Language', resetSettings: 'Reset settings', resetConfirm: 'Reset all settings? (Scripts are kept)',
+    benchButton: 'Speed test (about 40 s)', benchHint: 'Runs speeds 5→40 on the selected (or first) script and measures stutter.',
+    benchNoScript: 'Create a script first.',
+    storeFail: 'This browser is not saving scripts or settings. If you opened the file directly, try opening it from a link. Closing now loses your work.',
+    speed: 'Speed', toTop: '⤒ Top', mirrorShort: '⇋ Mirror', flipShort: '⇅ Flip', evenShort: 'Even steps', on: 'on',
+    paused: 'Paused', end: 'End', start2: 'Start', fontSizeHud: 'Font size',
+    gestHint: 'Tap: play/pause · Drag up/down: move · Swipe left/right: speed · Pinch: size',
+    hintKeys: 'Tap to play',
+    benchRunning: 'Speed test', benchTitle: 'Speed test result', benchPass: 'Pass', benchFail: 'Fail', benchWarn: 'Caution',
+    benchJitter: 'Jitter ms', benchMissed: 'Missed', benchSpread: 'Step/frame', benchWarnNote: 'No dropped frames, but yellow speeds use uneven steps and may look steppy. Try "Even steps".',
+    benchSaveJson: 'Save result (JSON)', benchSaveTxt: 'Save result (TXT)', benchClose: 'Close', benchDisplay: 'Screen',
+    help: [
+      ['Tap', 'Play · pause'], ['Drag up/down', 'Move the script by hand'], ['Swipe right/left', 'Faster / slower'],
+      ['Pinch', 'Font size'], ['Buttons while paused', 'Speed · size · mirror/flip · even steps'],
+      ['✕ or Back', 'Close prompter'], ['Bluetooth keyboard/remote', 'Space play · ↑↓ speed · +/− size · M mirror · V flip · Esc close'],
+    ],
+  },
+  ja: {
+    gBackup: 'バックアップ', backupHint: 'すべての原稿と設定を1つのファイルに保存し、あとで読み込みます。ブラウザが保存できない場合や別の端末へ移す場合に使います。', backupSave: 'バックアップを作成', backupLoad: 'バックアップを読み込む', backupHow: 'バックアップに原稿が {n} 件あります。どう読み込みますか？', backupMerge: '追加 (今の原稿に足す)', backupReplace: '置き換え (今の原稿・設定をすべて置き換え)', backupDone: '原稿 {n} 件を読み込みました', backupBad: 'バックアップファイルではないか、壊れています', backupSaved: 'バックアップを保存しました', backupCopyOffer: 'ファイル保存ができない場合は「バックアップ内容をコピー」でメモアプリなどに貼り付けてください。', backupCopy: 'バックアップ内容をコピー', backupFile: 'ファイルで保存',
+    cancel: 'キャンセル', ok: 'OK', exportTitle: 'どの形式で書き出しますか？', exportRtf: 'RTFファイルで保存', exportTxt: 'TXTファイルで保存', copyText: '文字だけコピー', copied: 'コピーしました', copyFail: 'コピーできませんでした', downloadFail: 'この画面ではファイル保存が制限されている場合があります。保存されない場合は「コピー」をお使いください。', benchCopy: '結果をコピー',
+    newScript: '＋ 新規原稿', importFiles: 'ファイル読み込み', untitled: '無題', titlePlaceholder: '原稿タイトル',
+    emptyLib: '原稿がありません。\n「新規原稿」で書くか、RTF・TXTファイルを読み込んでください。',
+    saved: '保存済み', unsaved: '未保存', start: '▶ 開始', exportScript: '書き出し', deleteScript: '削除',
+    deleteConfirm: '「{t}」を削除しますか？元に戻せません。', exportAsk: 'RTFで書き出しますか？（キャンセルでTXT）',
+    imported: '{n} 件の原稿を読み込みました', importFailed: '読み込めなかったファイル: {f}', clearFormat: '書式クリア',
+    settings: '設定', gText: '文字', gMotion: '動き', gScreen: '画面', gTest: '速度テスト', gHelp: '操作方法',
+    fontSize: '文字サイズ', lineHeight: '行間', margin: '左右余白', font: 'フォント', fontDefault: '既定', bold: '太字',
+    align: '配置', alignLeft: '左', alignCenter: '中央', textColor: '文字色', bgColor: '背景色',
+    pixelSnap: '文字をくっきり (ピクセル単位で移動)', pixelSnapHint: 'スクロール中に文字がぼやけて揺れて見えるのを防ぎます。',
+    evenSteps: '歩幅をそろえる (拍のカクつきを抑える)', evenStepsHint: '遅い速度でカクカク見える場合にオン。隣り合う速度段階が同じ速さになることがあります。',
+    smooth: '加減速のなめらかさ', countdown: '開始カウントダウン', seconds: '秒', off: 'オフ',
+    showMarker: '読み位置ライン', markerPos: 'ラインの位置', markerColor: 'ラインの色', mirrorH: '左右反転', mirrorV: '上下反転',
+    fullscreen: '全画面で開く', keepAwake: '画面を消さない', keepAwakeHint: 'プロンプター表示中は画面が消えないようにします。多くのブラウザではリンク(https)から開く必要があります。',
+    language: '言語', resetSettings: '設定を初期化', resetConfirm: 'すべての設定を初期状態に戻しますか？（原稿はそのまま）',
+    benchButton: '速度テスト (約40秒)', benchHint: '選択中(または最初)の原稿で速度を5→40まで上げ、カクつきを測定します。',
+    benchNoScript: '先に原稿を作成してください。',
+    storeFail: 'このブラウザでは原稿・設定が保存されません。ファイルを直接開いた場合はリンクから開いてください。閉じると内容が消えます。',
+    speed: '速度', toTop: '⤒ 先頭', mirrorShort: '⇋ 左右', flipShort: '⇅ 上下', evenShort: '歩幅', on: 'オン',
+    paused: '一時停止', end: '終わり', start2: '先頭', fontSizeHud: '文字サイズ',
+    gestHint: 'タップ: 再生/停止 · 上下ドラッグ: 移動 · 左右スワイプ: 速度 · 2本指: 文字サイズ',
+    hintKeys: 'タップで再生',
+    benchRunning: '速度テスト中', benchTitle: '速度テスト結果', benchPass: '合格', benchFail: '不合格', benchWarn: '注意',
+    benchJitter: '揺れms', benchMissed: 'コマ落ち', benchSpread: '1フレームの歩幅', benchWarnNote: 'コマ落ちはありませんが、黄色の速度では歩幅がそろわずカクカク見えることがあります。「歩幅をそろえる」をお試しください。',
+    benchSaveJson: '結果を保存 (JSON)', benchSaveTxt: '結果を保存 (TXT)', benchClose: '閉じる', benchDisplay: '画面',
+    help: [
+      ['タップ', '再生 · 一時停止'], ['上下にドラッグ', '原稿を手で前後に移動'], ['右/左にスワイプ', '速く / 遅く'],
+      ['2本指で広げる/つまむ', '文字サイズ'], ['一時停止中の下のボタン', '速度・文字サイズ・左右/上下反転・歩幅'],
+      ['✕ または戻る', 'プロンプターを閉じる'], ['Bluetoothキーボード・リモコン', 'Space 再生 · ↑↓ 速度 · +/− 文字 · M 左右 · V 上下 · Esc 閉じる'],
+    ],
+  },
+};
+let T = I18N.ko;
+const fmt = (s, o) => s.replace(/\{(\w+)\}/g, (m, k) => (k in o ? o[k] : m));
+
+// ── 저장소 (브라우저 localStorage) ─────────────────────────────
+const STORE_KEY = 'glide-prompter-mobile-v1';
+const DEFAULTS = {
+  lang: 'ko', fontFamily: '', fontSize: 44, lineHeight: 1.35, bold: false, textColor: '#ffffff', bgColor: '#000000',
+  align: 'left', margin: 6, markerPos: 30, markerColor: '#ff3b30', showMarker: true, mirrorH: false, mirrorV: false,
+  speed: 10, smooth: 0.25, countdown: 3, pixelSnap: true, evenSteps: false, fullscreen: true, keepAwake: true,
+};
+let S = { ...DEFAULTS };
+let scripts = [];          // [{ id, title, updated, paras }]
+let storeOk = true;
+
+function loadStore() {
+  let raw = null;
+  try { raw = localStorage.getItem(STORE_KEY); } catch { storeOk = false; }
+  if (raw) {
+    try {
+      const d = JSON.parse(raw);
+      S = { ...DEFAULTS, ...sanitize(d.settings || {}) };
+      scripts = Array.isArray(d.scripts) ? d.scripts.filter((x) => x && x.id && Array.isArray(x.paras)) : [];
+      return;
+    } catch { /* 깨진 자료는 무시 */ }
+  }
+  scripts = [{ id: newId(), title: '사용 안내', updated: Date.now(), paras: parseTextString(SAMPLE) }];
+  if (S.lang !== 'ko') scripts[0].title = 'Guide';
+  saveStore();
+}
+let saveTimer = 0;
+function saveStore(now = false) {
+  clearTimeout(saveTimer);
+  const run = () => {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({ v: 1, settings: S, scripts }));
+      // 저장했다가 다시 읽어 확인(일부 브라우저는 파일로 연 페이지에서 조용히 버림)
+      storeOk = localStorage.getItem(STORE_KEY) != null;
+    } catch { storeOk = false; }
+    $('store-warn').hidden = storeOk;
+  };
+  if (now) run(); else saveTimer = setTimeout(run, 400);
+}
+const NUM_RANGE = { fontSize: [20, 200], lineHeight: [1, 3], margin: [0, 40], markerPos: [5, 90], speed: [-40, 40], smooth: [0.01, 2], countdown: [0, 10] };
+function sanitize(p) {
+  const out = {};
+  for (const [k, v] of Object.entries(p || {})) {
+    if (!(k in DEFAULTS)) continue;
+    if (k in NUM_RANGE) { const n = Number(v); if (Number.isFinite(n)) out[k] = Math.min(NUM_RANGE[k][1], Math.max(NUM_RANGE[k][0], n)); }
+    else if (/Color$/.test(k)) { if (/^#[0-9a-f]{6}$/i.test(v)) out[k] = String(v).toLowerCase(); }
+    else if (typeof DEFAULTS[k] === 'boolean') out[k] = !!v;
+    else if (k === 'lang') { if (['ko', 'en', 'ja'].includes(v)) out[k] = v; }
+    else if (k === 'align') { if (['left', 'center'].includes(v)) out[k] = v; }
+    else if (k === 'fontFamily') { if (typeof v === 'string') out[k] = v.slice(0, 120); }
+  }
+  return out;
+}
+const newId = () => Math.random().toString(16).slice(2, 10) + Date.now().toString(16);
+
+const SAMPLE = `Glide Prompter 모바일판에 오신 것을 환영합니다.
+
+이 대본은 사용법을 알려 드리는 예시입니다. 목록 화면에서 "새 대본"을 누르거나, RTF·TXT 파일을 불러와 대본을 추가할 수 있습니다.
+
+"시작"을 누르면 대본이 큰 글씨로 열립니다. 화면을 한 번 탭하면 글이 위로 흘러가고, 다시 탭하면 멈춥니다.
+
+화면을 오른쪽으로 밀면 빨라지고, 왼쪽으로 밀면 느려집니다. 위아래로 끌면 손으로 앞뒤를 움직일 수 있습니다.
+
+두 손가락을 벌리거나 모으면 글자 크기가 바뀝니다.
+
+멈춘 상태에서는 아래쪽에 버튼이 나타납니다. 속도, 글자 크기, 좌우 반전, 고른 걸음을 버튼으로도 바꿀 수 있습니다.
+
+프롬프터 유리(반사판)를 쓰신다면 좌우 반전을 켜 주세요.
+
+빨간 띠는 지금 읽을 줄을 알려 주는 표시선입니다. 위치와 색은 설정에서 바꿀 수 있습니다.
+
+준비가 되면 이 대본을 지우고 직접 쓰신 대본으로 시작해 보세요.
+
+끝.`;
+
+// ── RTF ⇄ 대본 (PC판 rtf.js를 브라우저용으로 옮김: iconv 대신 TextDecoder) ──
+const CHARSET_LABEL = {
+  0: 'windows-1252', 1: 'windows-1252', 2: 'windows-1252', 77: 'macintosh', 128: 'shift_jis', 129: 'euc-kr', 130: 'euc-kr',
+  134: 'gbk', 136: 'big5', 161: 'windows-1253', 162: 'windows-1254', 163: 'windows-1258', 177: 'windows-1255',
+  178: 'windows-1256', 186: 'windows-1257', 204: 'windows-1251', 222: 'windows-874', 238: 'windows-1250',
+};
+const CP_LABEL = { 932: 'shift_jis', 949: 'euc-kr', 936: 'gbk', 950: 'big5', 874: 'windows-874', 10000: 'macintosh' };
+const decoders = {};
+function decodeBytes(bytes, label) {
+  if (!bytes.length) return '';
+  let d = decoders[label];
+  if (!d) { try { d = new TextDecoder(label); } catch { d = new TextDecoder('windows-1252'); } decoders[label] = d; }
+  return d.decode(new Uint8Array(bytes));
+}
+const SKIP_DEST = new Set(['fonttbl', 'colortbl', 'stylesheet', 'info', 'pict', 'object', 'header', 'footer', 'headerl', 'headerr',
+  'footerl', 'footerr', 'footnote', 'listtable', 'listoverridetable', 'rsidtbl', 'generator', 'xmlnstbl', 'themedata',
+  'colorschememapping', 'latentstyles', 'datastore', 'filetbl', 'revtbl', 'pgdsctbl', 'fldinst', 'bkmkstart', 'bkmkend',
+  'mmathPr', 'wgrffmtfilter', 'pnseclvl', 'shppict', 'nonshppict', 'operator', 'author']);
+
+function bytesToLatin1(u8) {
+  let s = '';
+  for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+  return s;
+}
+function parseRtf(u8) {
+  const src = bytesToLatin1(u8);
+  if (!src.startsWith('{\\rtf')) throw new Error('RTF 형식이 아닙니다');
+  const fonts = {}, colors = [null];
+  let ansi = 'windows-1252', defFont = 0;
+  const paras = []; let runs = []; let pending = []; let pendingLabel = 'windows-1252';
+  let st = { font: null, color: 0, b: false, i: false, u: false, uc: 1, dest: null, skip: false };
+  const stack = []; let ucSkip = 0; let fontNo = null; let colorAcc = null;
+  const curLabel = () => fonts[st.font ?? defFont] || ansi;
+  const pushText = (raw) => {
+    const text = raw && raw.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '');
+    if (!text) return;
+    const color = st.color > 0 ? colors[st.color] || null : null;
+    const last = runs[runs.length - 1];
+    if (last && last.color === color && last.b === st.b && last.i === st.i && last.u === st.u) last.text += text;
+    else runs.push({ text, color, b: st.b, i: st.i, u: st.u });
+  };
+  const flush = () => { if (pending.length) { pushText(decodeBytes(pending, pendingLabel)); pending = []; } };
+  const endPara = () => { flush(); paras.push({ runs }); runs = []; };
+  const n = src.length; let p = 0;
+  while (p < n) {
+    const c = src[p];
+    if (c === '{') { flush(); stack.push(st); st = { ...st }; p++; if (src.startsWith('\\*', p)) { st.skip = true; st.dest = '*'; p += 2; } continue; }
+    if (c === '}') { flush(); if (st.dest === 'fonttblentry') fontNo = null; p++; if (!stack.length) break; st = stack.pop(); if (!stack.length) break; continue; }
+    if (c === '\\') {
+      const nx = src[p + 1];
+      if (nx === '\'') {
+        const hex = src.substr(p + 2, 2); p += 4;
+        if (ucSkip > 0) { ucSkip--; continue; }
+        if (st.skip) continue;
+        const lb = curLabel(); if (pending.length && pendingLabel !== lb) flush();
+        pendingLabel = lb; pending.push(parseInt(hex, 16)); continue;
+      }
+      if (nx === '\\' || nx === '{' || nx === '}') { p += 2; if (ucSkip > 0) { ucSkip--; continue; } if (!st.skip) { flush(); pushText(nx); } continue; }
+      if (nx === '~') { p += 2; if (!st.skip) { flush(); pushText('\u00a0'); } continue; }
+      if (nx === '-' || nx === '_') { p += 2; continue; }
+      if (nx === '\r' || nx === '\n') { p += 2; if (!st.skip) endPara(); continue; }
+      const m = /^([a-zA-Z]{1,32})(-?\d{1,10})? ?/.exec(src.substr(p + 1, 48));
+      if (!m) { p += 2; continue; }
+      p += 1 + m[0].length;
+      const word = m[1], hasArg = m[2] !== undefined, arg = hasArg ? parseInt(m[2], 10) : null;
+      if (word === 'u') { if (!st.skip) { flush(); pushText(String.fromCharCode(arg < 0 ? arg + 65536 : arg)); } ucSkip = st.uc; continue; }
+      ucSkip = 0;
+      switch (word) {
+        case 'ansicpg': ansi = CP_LABEL[arg] || (arg >= 1250 && arg <= 1258 ? 'windows-' + arg : 'windows-1252'); break;
+        case 'mac': ansi = 'macintosh'; break;
+        case 'deff': defFont = arg; break;
+        case 'uc': st.uc = arg; break;
+        case 'fonttbl': st.dest = 'fonttbl'; st.skip = true; break;
+        case 'colortbl': st.dest = 'colortbl'; st.skip = true; colorAcc = null; break;
+        case 'f': if (st.dest === 'fonttbl' || st.dest === 'fonttblentry') { fontNo = arg; st.dest = 'fonttblentry'; } else { flush(); st.font = arg; } break;
+        case 'fcharset': if (fontNo != null && CHARSET_LABEL[arg]) fonts[fontNo] = CHARSET_LABEL[arg]; break;
+        case 'red': case 'green': case 'blue': if (st.dest === 'colortbl') { colorAcc = colorAcc || { red: 0, green: 0, blue: 0 }; colorAcc[word] = arg; } break;
+        case 'cf': flush(); st.color = arg || 0; break;
+        case 'b': flush(); st.b = !hasArg || arg !== 0; break;
+        case 'i': flush(); st.i = !hasArg || arg !== 0; break;
+        case 'ul': flush(); st.u = !hasArg || arg !== 0; break;
+        case 'ulnone': flush(); st.u = false; break;
+        case 'plain': flush(); st.b = st.i = st.u = false; st.color = 0; break;
+        case 'par': case 'line': if (!st.skip) endPara(); break;
+        case 'tab': if (!st.skip) { flush(); pushText('\t'); } break;
+        case 'emdash': if (!st.skip) { flush(); pushText('\u2014'); } break;
+        case 'endash': if (!st.skip) { flush(); pushText('\u2013'); } break;
+        case 'lquote': if (!st.skip) { flush(); pushText('\u2018'); } break;
+        case 'rquote': if (!st.skip) { flush(); pushText('\u2019'); } break;
+        case 'ldblquote': if (!st.skip) { flush(); pushText('\u201c'); } break;
+        case 'rdblquote': if (!st.skip) { flush(); pushText('\u201d'); } break;
+        case 'bullet': if (!st.skip) { flush(); pushText('\u2022'); } break;
+        default: if (SKIP_DEST.has(word)) { st.skip = true; st.dest = word; }
+      }
+      continue;
+    }
+    if (c === '\r' || c === '\n') { p++; continue; }
+    if (st.dest === 'colortbl') {
+      if (c === ';') {
+        if (colorAcc) { const h = (v) => v.toString(16).padStart(2, '0'); colors.push('#' + h(colorAcc.red) + h(colorAcc.green) + h(colorAcc.blue)); }
+        else if (colors.length > 1) colors.push(null);
+        colorAcc = null;
+      }
+      p++; continue;
+    }
+    if (ucSkip > 0) { ucSkip--; p++; continue; }
+    let q = p;
+    while (q < n && src[q] !== '\\' && src[q] !== '{' && src[q] !== '}' && src[q] !== '\r' && src[q] !== '\n') q++;
+    if (!st.skip) {
+      const lb = curLabel(); if (pending.length && pendingLabel !== lb) flush();
+      pendingLabel = lb; for (let k = p; k < q; k++) pending.push(src.charCodeAt(k) & 0xff);
+    }
+    p = q;
+  }
+  flush();
+  if (runs.length) paras.push({ runs });
+  while (paras.length > 1 && !paras[paras.length - 1].runs.some((r) => r.text.trim())) paras.pop();
+  for (const para of paras) for (const r of para.runs) if (r.color && /^#(ffffff|000000)$/i.test(r.color)) r.color = null;
+  return paras;
+}
+function parseTextString(text) {
+  return text.replace(/\r\n?/g, '\n').split('\n').map((line) => ({ runs: line ? [{ text: line, color: null, b: false, i: false, u: false }] : [] }));
+}
+function parseTextBytes(u8) {
+  let text;
+  if (u8[0] === 0xef && u8[1] === 0xbb && u8[2] === 0xbf) text = new TextDecoder('utf-8').decode(u8.subarray(3));
+  else if (u8[0] === 0xff && u8[1] === 0xfe) text = new TextDecoder('utf-16le').decode(u8.subarray(2));
+  else if (u8[0] === 0xfe && u8[1] === 0xff) text = new TextDecoder('utf-16be').decode(u8.subarray(2));
+  else { try { text = new TextDecoder('utf-8', { fatal: true }).decode(u8); } catch { text = new TextDecoder('euc-kr').decode(u8); } }
+  return parseTextString(text);
+}
+function parseFileBytes(u8, name) {
+  const head = bytesToLatin1(u8.subarray(0, 6));
+  if (head.startsWith('{\\rtf') || /\.rtf$/i.test(name)) return parseRtf(u8);
+  return parseTextBytes(u8);
+}
+function toRtf(paras) {
+  const cl = [];
+  for (const p of paras) for (const r of p.runs) if (r.color && !cl.includes(r.color.toLowerCase())) cl.push(r.color.toLowerCase());
+  const esc = (s) => {
+    let o = '';
+    for (const ch of s) {
+      const c = ch.codePointAt(0);
+      if (ch === '\\' || ch === '{' || ch === '}') o += '\\' + ch;
+      else if (ch === '\t') o += '\\tab ';
+      else if (c < 0x80) o += ch;
+      else if (c <= 0xffff) o += '\\u' + (c > 32767 ? c - 65536 : c) + '?';
+      else { const hi = 0xd800 + ((c - 0x10000) >> 10), lo = 0xdc00 + ((c - 0x10000) & 0x3ff); o += '\\u' + (hi - 65536) + '?\\u' + (lo - 65536) + '?'; }
+    }
+    return o;
+  };
+  let body = '';
+  paras.forEach((p, i) => {
+    for (const r of p.runs) {
+      const ci = r.color ? cl.indexOf(r.color.toLowerCase()) + 1 : 0;
+      const ctl = (ci ? '\\cf' + ci : '') + (r.b ? '\\b' : '') + (r.i ? '\\i' : '') + (r.u ? '\\ul' : '');
+      body += '{' + (ctl ? ctl + ' ' : '') + esc(r.text) + '}';
+    }
+    if (i < paras.length - 1) body += '\\par\n';
+  });
+  const ctbl = '{\\colortbl ;' + cl.map((c) => { const v = parseInt(c.slice(1), 16); return `\\red${(v >> 16) & 255}\\green${(v >> 8) & 255}\\blue${v & 255};`; }).join('') + '}';
+  return '{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1{\\fonttbl{\\f0\\fnil Arial;}}\n' + ctbl + '\n\\pard\\f0 ' + body + '\n}';
+}
+const toText = (paras) => paras.map((p) => p.runs.map((r) => r.text).join('')).join('\n');
+
+// ── 공통 UI ───────────────────────────────────────────────────
+let toastTimer = 0;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600); }
+const VIEWS = ['v-list', 'v-edit', 'v-settings'];
+let currentView = 'v-list';
+function show(view, push = true) {
+  for (const v of VIEWS) $(v).hidden = v !== view;
+  currentView = view;
+  if (push && view !== 'v-list') history.pushState({ view }, '');
+}
+window.addEventListener('popstate', () => {
+  // 안드로이드 뒤로 가기: 프롬프터 → 편집/목록, 편집·설정 → 목록
+  if (!$('prompter').hidden) { closePrompter(false); return; }
+  if (currentView === 'v-edit') { flushEdit(); renderLibrary(); }
+  show('v-list', false);
+});
+
+function applyLang() {
+  T = I18N[S.lang] || I18N.ko;
+  document.documentElement.lang = S.lang;
+  document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = T[el.dataset.t] ?? el.dataset.t; });
+  $('btn-new').textContent = T.newScript; $('btn-import').textContent = T.importFiles;
+  $('btn-start').textContent = T.start; $('btn-export').textContent = T.exportScript; $('btn-delete').textContent = T.deleteScript;
+  $('title').placeholder = T.titlePlaceholder;
+  $('lib-empty').textContent = T.emptyLib; $('lib-empty').style.whiteSpace = 'pre-line';
+  $('store-warn-msg').textContent = T.storeFail;
+  $('help').replaceChildren(...T.help.map(([a, b]) => { const tr = document.createElement('tr'); const x = document.createElement('td'); x.textContent = a; const y = document.createElement('td'); y.textContent = b; tr.append(x, y); return tr; }));
+  const cd = $('countdown');
+  cd.replaceChildren(...[0, 3, 5].map((n) => { const o = document.createElement('option'); o.value = String(n); o.textContent = n ? n + T.seconds : T.off; return o; }));
+  cd.value = String(S.countdown);
+  renderFonts();
+  renderLibrary();
+  updateSaveState();
+}
+
+// 페이지 안 확인 창(링크로 연 화면에서는 브라우저 confirm()이 막혀 있어 직접 만든다)
+function ask(message, buttons) {
+  return new Promise((resolve) => {
+    $('dlg-msg').textContent = message;
+    $('dlg-btns').replaceChildren(...buttons.map((b) => {
+      const el = document.createElement('button'); el.className = 'btn wide' + (b.cls ? ' ' + b.cls : ''); el.textContent = b.label;
+      el.addEventListener('click', () => { $('dlg').hidden = true; resolve(b.value); });
+      return el;
+    }));
+    $('dlg').hidden = false;
+  });
+}
+async function confirmAsk(message, okLabel, danger = false) {
+  return (await ask(message, [{ label: okLabel || T.ok, value: true, cls: danger ? 'danger' : 'primary' }, { label: T.cancel, value: false }])) === true;
+}
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast(T.copied); return; } catch { /* 아래 방법으로 */ }
+  try {
+    const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove();
+    toast(ok ? T.copied : T.copyFail);
+  } catch { toast(T.copyFail); }
+}
+
+// ── 대본 목록 ──────────────────────────────────────────────────
+function fmtDate(ms) { try { return new Date(ms).toLocaleString(S.lang === 'en' ? 'en-US' : S.lang === 'ja' ? 'ja-JP' : 'ko-KR', { dateStyle: 'short', timeStyle: 'short' }); } catch { return ''; } }
+function renderLibrary() {
+  const ul = $('lib');
+  const sorted = [...scripts].sort((a, b) => b.updated - a.updated);
+  ul.replaceChildren(...sorted.map((s) => {
+    const li = document.createElement('li'); li.className = 'item';
+    const meta = document.createElement('div'); meta.className = 'meta';
+    const t = document.createElement('span'); t.className = 't'; t.textContent = s.title || T.untitled;
+    const d = document.createElement('span'); d.className = 'd'; d.textContent = `${fmtDate(s.updated)} · ${toText(s.paras).length.toLocaleString()}자`;
+    if (S.lang !== 'ko') d.textContent = `${fmtDate(s.updated)} · ${toText(s.paras).length.toLocaleString()} chars`;
+    meta.append(t, d);
+    meta.addEventListener('click', () => openEditor(s.id));
+    const play = document.createElement('button'); play.className = 'play'; play.textContent = '▶'; play.setAttribute('aria-label', 'start');
+    play.addEventListener('click', () => openPrompter(s.id));
+    li.append(meta, play);
+    return li;
+  }));
+  $('lib-empty').hidden = scripts.length > 0;
+}
+$('btn-new').addEventListener('click', () => {
+  const s = { id: newId(), title: T.untitled, updated: Date.now(), paras: [{ runs: [] }] };
+  scripts.push(s); saveStore(); openEditor(s.id); setTimeout(() => { $('title').focus(); $('title').select(); }, 50);
+});
+$('btn-import').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', async (e) => {
+  const files = [...e.target.files]; e.target.value = '';
+  const ok = [], bad = [];
+  for (const f of files) {
+    try {
+      if (f.size > 20 * 1024 * 1024) throw new Error('too big');
+      const u8 = new Uint8Array(await f.arrayBuffer());
+      const paras = parseFileBytes(u8, f.name);
+      const s = { id: newId(), title: f.name.replace(/\.(rtf|txt)$/i, '').slice(0, 200), updated: Date.now(), paras };
+      scripts.push(s); ok.push(s);
+    } catch { bad.push(f.name); }
+  }
+  saveStore(true); renderLibrary();
+  if (ok.length) toast(fmt(T.imported, { n: ok.length }));
+  if (bad.length) setTimeout(() => toast(fmt(T.importFailed, { f: bad.join(', ') })), ok.length ? 2700 : 0);
+});
+
+// ── 편집 ───────────────────────────────────────────────────────
+const editor = $('editor');
+let editId = null, editDirty = false, editTimer = 0;
+function parasToEditor(paras) {
+  const frag = document.createDocumentFragment();
+  for (const para of paras) {
+    const div = document.createElement('div');
+    if (!para.runs.some((r) => r.text.length)) div.appendChild(document.createElement('br'));
+    else for (const r of para.runs) {
+      if (!r.color && !r.b && !r.i && !r.u) { div.appendChild(document.createTextNode(r.text)); continue; }
+      const sp = document.createElement('span'); sp.textContent = r.text;
+      if (r.color) sp.style.color = r.color; if (r.b) sp.style.fontWeight = 'bold'; if (r.i) sp.style.fontStyle = 'italic'; if (r.u) sp.style.textDecoration = 'underline';
+      div.appendChild(sp);
+    }
+    frag.appendChild(div);
+  }
+  editor.replaceChildren(frag);
+}
+const BLOCK = new Set(['DIV', 'P', 'LI', 'UL', 'OL', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'PRE', 'TR']);
+function cssColorToHex(c) {
+  if (!c) return null;
+  if (/^#[0-9a-f]{6}$/i.test(c)) return c.toLowerCase();
+  if (/^#[0-9a-f]{3}$/i.test(c)) return '#' + [...c.slice(1)].map((x) => x + x).join('').toLowerCase();
+  const m = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/i.exec(c);
+  return m ? '#' + [m[1], m[2], m[3]].map((v) => (+v).toString(16).padStart(2, '0')).join('') : null;
+}
+function formatOf(el, f) {
+  const n = { ...f }; const tag = el.tagName;
+  if (tag === 'B' || tag === 'STRONG') n.b = true; if (tag === 'I' || tag === 'EM') n.i = true; if (tag === 'U') n.u = true;
+  if (tag === 'FONT' && el.getAttribute('color')) n.color = cssColorToHex(el.getAttribute('color')) || n.color;
+  const st = el.style;
+  if (st) {
+    if (st.color) n.color = cssColorToHex(st.color) || n.color;
+    if (st.fontWeight) n.b = st.fontWeight === 'bold' || +st.fontWeight >= 600;
+    if (st.fontStyle) n.i = st.fontStyle === 'italic';
+    if (st.textDecorationLine || st.textDecoration) n.u = /underline/.test(st.textDecorationLine || st.textDecoration);
+  }
+  return n;
+}
+function editorToParas() {
+  const paras = []; let cur = null;
+  const ensure = () => { if (!cur) { cur = { runs: [] }; paras.push(cur); } };
+  const add = (text, f) => {
+    ensure(); const color = f.color && f.color !== '#ffffff' ? f.color : null;
+    const last = cur.runs[cur.runs.length - 1];
+    if (last && last.color === color && last.b === !!f.b && last.i === !!f.i && last.u === !!f.u) last.text += text;
+    else cur.runs.push({ text, color, b: !!f.b, i: !!f.i, u: !!f.u });
+  };
+  const walk = (node, f) => {
+    for (const ch of node.childNodes) {
+      if (ch.nodeType === 3) { const t = ch.data.replace(/\u200b/g, ''); if (t) add(t, f); }
+      else if (ch.nodeType === 1) {
+        if (ch.tagName === 'BR') { ensure(); cur = null; continue; }
+        const block = BLOCK.has(ch.tagName); if (block) cur = null;
+        walk(ch, formatOf(ch, f)); if (block) cur = null;
+      }
+    }
+  };
+  walk(editor, {});
+  if (!paras.length) paras.push({ runs: [] });
+  return paras;
+}
+function openEditor(id) {
+  const s = scripts.find((x) => x.id === id); if (!s) return;
+  editId = id; editDirty = false;
+  $('title').value = s.title || '';
+  parasToEditor(s.paras); editor.scrollTop = 0;
+  updateSaveState(); show('v-edit');
+}
+function markDirty() { editDirty = true; updateSaveState(); clearTimeout(editTimer); editTimer = setTimeout(flushEdit, 600); }
+function flushEdit() {
+  clearTimeout(editTimer);
+  if (!editDirty || !editId) return;
+  const s = scripts.find((x) => x.id === editId); if (!s) return;
+  s.title = $('title').value.trim() || T.untitled; s.paras = editorToParas(); s.updated = Date.now();
+  editDirty = false; saveStore(true); updateSaveState();
+}
+function updateSaveState() { $('save-state').textContent = editId ? (editDirty ? T.unsaved : T.saved) : ''; }
+editor.addEventListener('input', markDirty);
+$('title').addEventListener('input', markDirty);
+$('title').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.target.blur(); } });
+editor.addEventListener('paste', (e) => { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); });
+document.querySelectorAll('.tool').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); document.execCommand('styleWithCSS', false, true); document.execCommand(b.dataset.cmd, false, null); markDirty(); }));
+document.querySelectorAll('.swatch').forEach((b) => b.addEventListener('pointerdown', (e) => { e.preventDefault(); document.execCommand('styleWithCSS', false, true); document.execCommand('foreColor', false, b.dataset.color); markDirty(); }));
+$('edit-back').addEventListener('click', () => history.back());
+$('btn-start').addEventListener('click', () => { flushEdit(); openPrompter(editId); });
+$('btn-delete').addEventListener('click', async () => {
+  const s = scripts.find((x) => x.id === editId); if (!s) return;
+  if (!(await confirmAsk(fmt(T.deleteConfirm, { t: s.title || T.untitled }), T.deleteScript, true))) return;
+  scripts = scripts.filter((x) => x.id !== editId); editId = null; editDirty = false;
+  saveStore(true); renderLibrary(); history.back();
+});
+$('btn-export').addEventListener('click', async () => {
+  flushEdit();
+  const s = scripts.find((x) => x.id === editId); if (!s) return;
+  const how = await ask(T.exportTitle, [{ label: T.exportRtf, value: 'rtf', cls: 'primary' }, { label: T.exportTxt, value: 'txt' }, { label: T.copyText, value: 'copy' }, { label: T.cancel, value: null }]);
+  if (!how) return;
+  if (how === 'copy') { copyText(toText(s.paras)); return; }
+  const name = (s.title || 'script').replace(/[\\/:*?"<>|]/g, '_');
+  if (how === 'rtf') download(toRtf(s.paras), name + '.rtf', 'application/rtf');
+  else download('\ufeff' + toText(s.paras), name + '.txt', 'text/plain;charset=utf-8');
+});
+// 파일 저장: 링크(Claude 아티팩트)로 연 화면에서는 플랫폼의 downloads 기능으로,
+// 파일·NAS 등에서 직접 연 화면에서는 일반 다운로드 링크로 저장한다.
+let downloadsNs = null;
+let downloadsReady = null;
+function prepareDownloads() {
+  if (downloadsReady) return downloadsReady;
+  const use = window.claude && typeof window.claude.use === 'function' ? window.claude.use('downloads') : Promise.resolve(null);
+  downloadsReady = Promise.resolve(use).then((ns) => { downloadsNs = ns; return ns; }).catch(() => null);
+  return downloadsReady;
+}
+async function download(text, name, mime) {
+  const inFrame = window.self !== window.top;
+  if (inFrame) {
+    // 기능이 준비될 때까지 잠깐만 기다린다(응답이 늦으면 일반 방식으로)
+    const ns = downloadsNs || await Promise.race([prepareDownloads(), new Promise((r) => setTimeout(() => r(null), 2500))]);
+    if (ns) {
+      try { await ns.save({ filename: name, data: text }); return; }
+      catch { toast(T.downloadFail); return; }   // 사용자가 거절했거나 막힘
+    }
+  }
+  try {
+    const blob = new Blob([text], { type: mime });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } catch { /* 아래 안내 */ }
+  if (inFrame) toast(T.downloadFail);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) { flushEdit(); saveStore(true); } });
+window.addEventListener('pagehide', () => { flushEdit(); saveStore(true); });
+
+// ── 설정 화면 ──────────────────────────────────────────────────
+const INPUTS = ['fontSize', 'lineHeight', 'margin', 'fontFamily', 'bold', 'align', 'textColor', 'bgColor', 'pixelSnap', 'evenSteps',
+  'smooth', 'countdown', 'showMarker', 'markerPos', 'markerColor', 'mirrorH', 'mirrorV', 'fullscreen', 'keepAwake', 'lang'];
+const LABEL = { fontSize: (v) => v + 'px', lineHeight: (v) => (+v).toFixed(2), margin: (v) => v + '%', markerPos: (v) => v + '%', smooth: (v) => (+v).toFixed(2) + T.seconds };
+const FONTS = ['Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', 'Nanum Gothic', 'NanumSquare', 'Pretendard', 'Noto Serif KR', 'Arial', 'Helvetica Neue', 'Georgia', 'Hiragino Sans', 'Yu Gothic', 'Roboto'];
+// 폰에 실제로 있는 글꼴인지: 기본 글꼴과 글자 폭이 다르면 있는 것으로 본다
+// (document.fonts.check는 없는 글꼴도 '있음'으로 답하는 경우가 있어 쓰지 않음)
+let fontCtx = null;
+function fontAvailable(f) {
+  try {
+    fontCtx = fontCtx || document.createElement('canvas').getContext('2d');
+    const sample = '가나다라마바사 abcdefghij あいうえお 0123';
+    return ['monospace', 'serif'].some((base) => {
+      fontCtx.font = `32px ${base}`; const w0 = fontCtx.measureText(sample).width;
+      fontCtx.font = `32px "${f}", ${base}`; return Math.abs(fontCtx.measureText(sample).width - w0) > 0.5;
+    });
+  } catch { return false; }
+}
+function renderFonts() {
+  const sel = $('fontFamily');
+  const avail = FONTS.filter(fontAvailable);
+  const opts = [['', T.fontDefault], ...avail.map((f) => [f, f])];
+  if (S.fontFamily && !avail.includes(S.fontFamily)) opts.push([S.fontFamily, S.fontFamily]);
+  sel.replaceChildren(...opts.map(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; }));
+  sel.value = S.fontFamily || '';
+}
+function syncInputs() {
+  for (const k of INPUTS) {
+    const el = $(k); if (!el) continue;
+    if (el.type === 'checkbox') el.checked = !!S[k]; else el.value = S[k];
+    const lab = $(k + '-val'); if (lab && LABEL[k]) lab.textContent = LABEL[k](S[k]);
+  }
+}
+for (const k of INPUTS) {
+  $(k).addEventListener('input', () => {
+    const el = $(k);
+    const v = el.type === 'checkbox' ? el.checked : el.type === 'range' || k === 'countdown' ? +el.value : el.value;
+    S = { ...S, ...sanitize({ [k]: v }) };
+    const lab = $(k + '-val'); if (lab && LABEL[k]) lab.textContent = LABEL[k](S[k]);
+    if (k === 'lang') applyLang();
+    saveStore();
+  });
+}
+$('to-settings').addEventListener('click', () => { syncInputs(); show('v-settings'); });
+$('settings-back').addEventListener('click', () => history.back());
+$('btn-reset').addEventListener('click', async () => {
+  if (!(await confirmAsk(T.resetConfirm, T.resetSettings, true))) return;
+  S = { ...DEFAULTS, lang: S.lang }; saveStore(true); syncInputs(); applyLang();
+});
+// ── 전체 백업·복원 ─────────────────────────────────────────────
+function backupJson() {
+  return JSON.stringify({ app: 'glide-prompter-mobile', format: 1, version: VERSION, savedAt: new Date().toISOString(), settings: S, scripts }, null, 1);
+}
+async function saveBackup() {
+  flushEdit();
+  const how = await ask(T.backupCopyOffer, [{ label: T.backupFile, value: 'file', cls: 'primary' }, { label: T.backupCopy, value: 'copy' }, { label: T.cancel, value: null }]);
+  if (!how) return;
+  const json = backupJson();
+  if (how === 'copy') { copyText(json); return; }
+  const d = new Date(); const p2 = (n) => String(n).padStart(2, '0');
+  await download(json, `glide-prompter-backup_${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}.json`, 'application/json');
+}
+function readBackup(text) {
+  const d = JSON.parse(text);
+  if (!d || d.app !== 'glide-prompter-mobile' || !Array.isArray(d.scripts)) throw new Error('bad');
+  // 대본 형식 검사: 문단·글자 조각만 남기고 나머지는 버린다
+  const clean = d.scripts.filter((x) => x && Array.isArray(x.paras)).map((x) => ({
+    id: typeof x.id === 'string' && x.id ? x.id.slice(0, 40) : newId(),
+    title: String(x.title || T.untitled).slice(0, 200),
+    updated: Number.isFinite(+x.updated) ? +x.updated : Date.now(),
+    paras: x.paras.map((p) => ({ runs: (Array.isArray(p && p.runs) ? p.runs : []).map((r) => ({
+      text: String(r && r.text != null ? r.text : ''),
+      color: typeof (r && r.color) === 'string' && /^#[0-9a-f]{6}$/i.test(r.color) ? r.color.toLowerCase() : null,
+      b: !!(r && r.b), i: !!(r && r.i), u: !!(r && r.u),
+    })).filter((r) => r.text.length) })),
+  }));
+  return { scripts: clean, settings: sanitize(d.settings || {}) };
+}
+async function restoreFromText(text) {
+  let data;
+  try { data = readBackup(text); } catch { toast(T.backupBad); return; }
+  const how = await ask(fmt(T.backupHow, { n: data.scripts.length }), [{ label: T.backupMerge, value: 'merge', cls: 'primary' }, { label: T.backupReplace, value: 'replace', cls: 'danger' }, { label: T.cancel, value: null }]);
+  if (!how) return;
+  flushEdit();
+  if (how === 'replace') {
+    scripts = data.scripts;
+    S = { ...DEFAULTS, ...data.settings };
+  } else {
+    // 같은 대본(같은 id)은 더 최근 것으로, 없는 것은 추가
+    const byId = new Map(scripts.map((x) => [x.id, x]));
+    for (const x of data.scripts) {
+      const cur = byId.get(x.id);
+      if (!cur) { scripts.push(x); byId.set(x.id, x); }
+      else if (x.updated > cur.updated) Object.assign(cur, x);
+    }
+  }
+  editId = null;
+  saveStore(true); syncInputs(); applyLang();
+  toast(fmt(T.backupDone, { n: data.scripts.length }));
+}
+async function pickBackup() { $('backup-file').click(); }
+$('backup-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  if (f.size > 30 * 1024 * 1024) { toast(T.backupBad); return; }
+  restoreFromText(await f.text());
+});
+$('btn-backup').addEventListener('click', saveBackup);
+$('btn-restore').addEventListener('click', pickBackup);
+$('warn-backup').addEventListener('click', saveBackup);
+$('warn-restore').addEventListener('click', pickBackup);
+
+$('btn-bench').addEventListener('click', () => {
+  const s = scripts.find((x) => x.id === editId) || [...scripts].sort((a, b) => b.updated - a.updated)[0];
+  if (!s) { toast(T.benchNoScript); return; }
+  openPrompter(s.id, { bench: true });
+});
+
+// ═════════════════════════════════════════════════════════════
+// 프롬프터 엔진 (PC판 1.0.3과 같은 방식)
+//  · 이동은 transform(translate3d)만 사용 → GPU 합성만 일어나 레이아웃·페인트가 끼지 않음
+//  · 화면 주사율을 실측해 프레임 간격 흔들림을 보정
+//  · 픽셀 단위 이동 + 짧은 주기로 정확히 반복되는 걸음(분자/분모) → 글자 선명, 걸음 고름
+// ═════════════════════════════════════════════════════════════
+const prompterEl = $('prompter'), stage = $('stage'), scroller = $('scroller'), textEl = $('ptext');
+const marker = $('marker'), hud = $('hud'), countEl = $('pcount'), progressBar = $('progress-bar');
+const MAX_STEP = 40, STEP_LINES_PER_SEC = 0.075;
+let lineH = 60, viewH = window.innerHeight, maxY = 0, lastPainted = NaN, lastAnchor = null, layoutDirty = false;
+let running = false;
+const eng = { y: 0, v: 0, step: 10, playing: false, nudge: 0, lastTs: 0, interval: 1000 / 60, deltas: [], countdownLeft: 0, ended: false };
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const clampStep = (s) => clamp(Math.round(s), -MAX_STEP, MAX_STEP);
+const dpr = () => window.devicePixelRatio || 1;
+const HANGUL = /[\uac00-\ud7a3\u3131-\u318e]/, KANA = /[\u3040-\u30ff]/;
+
+function renderScript(paras) {
+  const frag = document.createDocumentFragment();
+  for (const para of paras) {
+    const div = document.createElement('div'); div.className = 'p';
+    const plain = para.runs.map((r) => r.text).join('');
+    if (!plain.length) div.textContent = '\u00a0';
+    else {
+      if (HANGUL.test(plain)) div.classList.add('ko');
+      if (KANA.test(plain)) div.lang = 'ja';
+      for (const r of para.runs) {
+        const sp = document.createElement('span'); sp.textContent = r.text;
+        if (r.color) sp.style.color = r.color; if (r.b) sp.style.fontWeight = '800'; if (r.i) sp.style.fontStyle = 'italic'; if (r.u) sp.style.textDecoration = 'underline';
+        div.appendChild(sp);
+      }
+    }
+    frag.appendChild(div);
+  }
+  textEl.replaceChildren(frag);
+}
+
+const applied = {};
+let PS = null;   // 프롬프터에 적용된 설정
+const LAYOUT_KEYS = ['fontFamily', 'fontSize', 'lineHeight', 'bold', 'margin', 'align', 'markerPos'];
+function captureAnchor() {
+  const ps = textEl.children; if (!ps.length) return null;
+  const base = ps[0].offsetTop; let lo = 0, hi = ps.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (ps[mid].offsetTop - base <= eng.y) lo = mid; else hi = mid - 1; }
+  const el = ps[lo]; const h = el.offsetHeight || 1;
+  return { idx: lo, frac: clamp((eng.y - (el.offsetTop - base)) / h, 0, 1) };
+}
+function rememberAnchor() { if (!layoutDirty && maxY > 0) lastAnchor = captureAnchor(); }
+function restoreAnchor(a) {
+  const ps = textEl.children; if (!a || !ps[a.idx]) return;
+  const base = ps[0].offsetTop; const el = ps[a.idx];
+  eng.y = clamp(el.offsetTop - base + a.frac * el.offsetHeight, 0, maxY);
+}
+function applyPrompterSettings(next, { force = false } = {}) {
+  const layoutChanged = force || !PS || LAYOUT_KEYS.some((k) => k in next && next[k] !== PS[k]);
+  const anchor = layoutChanged && maxY > 0 ? captureAnchor() : null;
+  PS = { ...PS, ...next };
+  const set = (k, v) => { if (applied[k] !== v) { applied[k] = v; document.documentElement.style.setProperty(k, v); } };
+  set('--font', PS.fontFamily ? `"${PS.fontFamily.replace(/"/g, '')}", var(--fallback)` : 'var(--fallback)');
+  set('--size', PS.fontSize + 'px'); set('--lh', String(PS.lineHeight)); set('--pfg', PS.textColor); set('--pbg', PS.bgColor);
+  set('--margin', PS.margin + 'vw'); set('--weight', PS.bold ? '700' : '400'); set('--align', PS.align); set('--marker', PS.markerColor);
+  if (marker.hidden !== !PS.showMarker) marker.hidden = !PS.showMarker;
+  const tf = PS.mirrorH || PS.mirrorV ? `scale(${PS.mirrorH ? -1 : 1}, ${PS.mirrorV ? -1 : 1})` : 'none';
+  if (applied.mirror !== tf) { applied.mirror = tf; stage.style.transform = tf; }
+  if (layoutChanged) { relayout(); if (anchor) { restoreAnchor(anchor); lastPainted = NaN; paint(); } rememberAnchor(); }
+}
+function relayout() {
+  viewH = window.innerHeight;
+  lineH = PS.fontSize * PS.lineHeight;
+  const top = Math.round(viewH * PS.markerPos / 100);
+  scroller.style.paddingTop = top + 'px';
+  scroller.style.paddingBottom = Math.max(0, viewH - top - lineH) + 'px';
+  marker.style.top = top + 'px'; marker.style.height = lineH + 'px';
+  maxY = Math.max(0, scroller.offsetHeight - viewH);
+  eng.y = clamp(eng.y, 0, maxY); eng.ended = false; lastPainted = NaN; paint();
+}
+
+function estimateInterval(delta) {
+  if (delta < 4 || delta > 60) return;
+  const d = eng.deltas; d.push(delta); if (d.length > 90) d.shift();
+  if (d.length >= 15) { const s = [...d].sort((a, b) => a - b); eng.interval = s[s.length >> 1]; }
+}
+const snap = { num: 0, den: 1, acc: 0 };
+function quantizeRate(p, hz) {
+  if (p < 1e-3) return { num: 0, den: 1 };
+  // 고른 걸음: 반복 2프레임 이하 / 기본: 반복 주기 0.1초 이하(속도 오차 3% 안쪽)
+  const maxDen = PS && PS.evenSteps ? 2 : Math.max(2, Math.min(16, Math.round(hz / 10)));
+  let best = null;
+  const consider = (num, den) => { if (num < 1) return; const err = Math.abs(num / den - p) / p; if (!best || err < best.err - 1e-9 || (Math.abs(err - best.err) <= 1e-9 && den < best.den)) best = { num, den, err }; };
+  for (let den = 1; den <= maxDen; den++) consider(Math.round(p * den), den);
+  if (p < 1 / maxDen) consider(1, Math.max(maxDen, Math.min(240, Math.round(1 / p))));
+  return best || { num: 0, den: 1 };
+}
+function snapSteps(v, frames) {
+  const hz = 1000 / eng.interval;
+  const q = quantizeRate(v / hz * dpr(), hz);
+  if (q.num !== snap.num || q.den !== snap.den) { snap.acc = snap.den ? Math.floor(snap.acc * q.den / snap.den) : 0; snap.num = q.num; snap.den = q.den; }
+  if (!snap.num) { snap.acc = 0; return 0; }
+  let steps = 0;
+  for (let i = 0; i < frames; i++) { snap.acc += snap.num; const s = Math.floor(snap.acc / snap.den); snap.acc -= s * snap.den; steps += s; }
+  return steps;
+}
+function frame(ts) {
+  if (!running) return;
+  const frameStart = performance.now();
+  requestAnimationFrame(frame);
+  if (!eng.lastTs) { eng.lastTs = ts; return; }
+  let delta = ts - eng.lastTs; eng.lastTs = ts;
+  estimateInterval(delta);
+  const k = delta / eng.interval, n = Math.round(k);
+  if (n >= 1 && Math.abs(k - n) < 0.3) delta = n * eng.interval;
+  delta = Math.min(delta, 100);
+  const dt = delta / 1000;
+  if (eng.countdownLeft > 0) {
+    eng.countdownLeft -= dt;
+    const shown = Math.ceil(eng.countdownLeft);
+    if (eng.countdownLeft <= 0) { countEl.hidden = true; eng.playing = true; updatePc(); }
+    else if (countEl.textContent !== String(shown)) countEl.textContent = String(shown);
+  }
+  const target = eng.playing ? eng.step * STEP_LINES_PER_SEC * lineH : 0;
+  eng.v += (target - eng.v) * (1 - Math.exp(-dt / Math.max(0.01, PS.smooth)));
+  if (!eng.playing && Math.abs(eng.v) < 0.5) eng.v = 0;
+  let dy;
+  if (PS.pixelSnap) {
+    dy = Math.sign(eng.v) * snapSteps(Math.abs(eng.v), Math.max(1, Math.min(6, n))) / dpr();
+    if (!eng.playing && dy === 0 && Math.abs(eng.v) < 2) eng.v = 0;
+  } else dy = eng.v * dt;
+  if (eng.nudge !== 0) {
+    const part = eng.nudge * (1 - Math.exp(-dt / 0.09));
+    const take = Math.abs(eng.nudge) < 0.5 ? eng.nudge : part;
+    eng.nudge -= take; dy += take;
+  }
+  if (dy !== 0) {
+    const before = eng.y;
+    eng.y = clamp(eng.y + dy, 0, maxY);
+    if (eng.y !== before + dy) eng.nudge = 0;
+    if (eng.playing && eng.step > 0 && eng.y >= maxY) { eng.playing = false; eng.ended = true; showHud(T.end); updatePc(); }
+    if (eng.playing && eng.step < 0 && eng.y <= 0) { eng.playing = false; showHud(T.start2); updatePc(); }
+    paint(); rememberAnchor();
+  }
+  if (benchRec) benchRec.push(ts, PS.pixelSnap ? Math.round(eng.y * dpr()) / dpr() : eng.y, performance.now() - frameStart);
+}
+function paint() {
+  if (eng.y === lastPainted) return;
+  lastPainted = eng.y;
+  const shown = PS && PS.pixelSnap ? Math.round(eng.y * dpr()) / dpr() : eng.y;
+  scroller.style.transform = `translate3d(0, ${-shown.toFixed(3)}px, 0)`;
+  progressBar.style.transform = `scaleX(${maxY ? eng.y / maxY : 0})`;
+}
+
+// ── 조작 ───────────────────────────────────────────────────────
+function togglePlay(force) {
+  const want = typeof force === 'boolean' ? force : !(eng.playing || eng.countdownLeft > 0);
+  if (!want) { eng.playing = false; eng.countdownLeft = 0; countEl.hidden = true; updatePc(); return; }
+  if (eng.ended || eng.y >= maxY) { eng.y = 0; eng.ended = false; paint(); }
+  if (eng.step === 0) eng.step = 1;
+  if (PS.countdown > 0 && eng.y === 0 && eng.step > 0) { eng.countdownLeft = PS.countdown; countEl.textContent = String(PS.countdown); countEl.hidden = false; }
+  else eng.playing = true;
+  updatePc();
+}
+const speedLabel = () => `${eng.step > 0 ? '▼' : eng.step < 0 ? '▲' : '■'} ${Math.abs(eng.step)}`;
+function setStep(s) {
+  eng.step = clampStep(s);
+  showHud(`${T.speed} ${speedLabel()}`);
+  S.speed = eng.step; saveStore(); updatePc();
+}
+function setFontSize(px, hud = true) {
+  const v = clamp(Math.round(px), 20, 200);
+  if (v === PS.fontSize) return;
+  applyPrompterSettings({ fontSize: v });
+  S.fontSize = v; saveStore();
+  if (hud) showHud(`${T.fontSizeHud} ${v}px`);
+}
+function goTo(y) { eng.nudge = 0; eng.y = clamp(y, 0, maxY); eng.ended = false; paint(); rememberAnchor(); }
+let hudTimer = 0;
+function showHud(text) { hud.textContent = text; hud.classList.add('show'); clearTimeout(hudTimer); hudTimer = setTimeout(() => hud.classList.remove('show'), 1400); }
+function updatePc() {
+  const active = eng.playing || eng.countdownLeft > 0;
+  const hide = active || benchRunning;
+  $('pc').hidden = hide; $('pc-top').hidden = hide;
+  $('pc-play').textContent = active ? '❚❚' : '▶';
+  $('pc-speed').textContent = speedLabel();
+  $('pc-mirror').style.borderColor = PS && PS.mirrorH ? 'var(--accent)' : '';
+  $('pc-flip').style.borderColor = PS && PS.mirrorV ? 'var(--accent)' : '';
+  $('pc-even').style.borderColor = PS && PS.evenSteps ? 'var(--accent)' : '';
+  $('pc-even').textContent = T.evenShort + (PS && PS.evenSteps ? ' ✓' : '');
+}
+const stop = (fn) => (e) => { e.stopPropagation(); fn(e); };
+$('pc-play').addEventListener('click', stop(() => togglePlay()));
+$('pc-slow').addEventListener('click', stop(() => setStep(eng.step - 1)));
+$('pc-fast').addEventListener('click', stop(() => setStep(eng.step + 1)));
+$('pc-small').addEventListener('click', stop(() => setFontSize(PS.fontSize - 4)));
+$('pc-big').addEventListener('click', stop(() => setFontSize(PS.fontSize + 4)));
+$('pc-mirror').addEventListener('click', stop(() => { applyPrompterSettings({ mirrorH: !PS.mirrorH }); S.mirrorH = PS.mirrorH; saveStore(); updatePc(); }));
+$('pc-flip').addEventListener('click', stop(() => { applyPrompterSettings({ mirrorV: !PS.mirrorV }); S.mirrorV = PS.mirrorV; saveStore(); updatePc(); }));
+$('pc-even').addEventListener('click', stop(() => { applyPrompterSettings({ evenSteps: !PS.evenSteps }); S.evenSteps = PS.evenSteps; saveStore(); updatePc(); }));
+$('pc-top-btn').addEventListener('click', stop(() => goTo(0)));
+$('pc-close').addEventListener('click', stop(() => history.back()));
+for (const id of ['pc', 'pc-top']) for (const ev of ['pointerdown', 'pointerup', 'pointermove']) $(id).addEventListener(ev, (e) => e.stopPropagation());
+
+// ── 터치 조작 ──────────────────────────────────────────────────
+// 탭: 재생/정지 · 위아래로 끌기: 직접 이동 · 좌우로 밀기: 속도 · 두 손가락: 글자 크기
+const ptrs = new Map();
+let gest = null;
+stage.addEventListener('pointerdown', (e) => {
+  if (benchRunning) return;
+  try { stage.setPointerCapture(e.pointerId); } catch { /* 일부 브라우저·합성 이벤트에서는 실패해도 괜찮다 */ }
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (ptrs.size === 1) gest = { mode: null, x0: e.clientX, y0: e.clientY, lx: e.clientX, ly: e.clientY, t0: performance.now(), acc: 0 };
+  else if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()];
+    gest = { mode: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, f0: PS.fontSize };
+  }
+});
+let pinchRaf = 0, pinchTarget = 0;
+stage.addEventListener('pointermove', (e) => {
+  if (!ptrs.has(e.pointerId) || !gest) return;
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (gest.mode === 'pinch') {
+    if (ptrs.size < 2) return;
+    const [a, b] = [...ptrs.values()];
+    pinchTarget = gest.f0 * (Math.hypot(a.x - b.x, a.y - b.y) / gest.d0);
+    if (!pinchRaf) pinchRaf = requestAnimationFrame(() => { pinchRaf = 0; setFontSize(pinchTarget); });
+    return;
+  }
+  const dx = e.clientX - gest.x0, dy = e.clientY - gest.y0;
+  if (!gest.mode && Math.hypot(dx, dy) > 12) gest.mode = Math.abs(dy) >= Math.abs(dx) ? 'drag' : 'speed';
+  if (gest.mode === 'drag') {
+    const d = (e.clientY - gest.ly) * (PS.mirrorV ? -1 : 1);
+    eng.nudge = 0; eng.y = clamp(eng.y - d, 0, maxY); eng.ended = false; paint(); rememberAnchor();
+  } else if (gest.mode === 'speed') {
+    gest.acc += e.clientX - gest.lx;
+    while (gest.acc >= 28) { gest.acc -= 28; setStep(eng.step + 1); }
+    while (gest.acc <= -28) { gest.acc += 28; setStep(eng.step - 1); }
+  }
+  gest.lx = e.clientX; gest.ly = e.clientY;
+});
+function endPtr(e) {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  if (gest && !gest.mode && ptrs.size === 0 && performance.now() - gest.t0 < 400 && e.type === 'pointerup') togglePlay();
+  if (ptrs.size === 0) gest = null;
+  else if (gest && gest.mode === 'pinch') gest = { mode: 'pinch-end' };   // 두 손가락 중 하나만 뗀 경우 이어서 끌기로 바뀌지 않게
+}
+stage.addEventListener('pointerup', endPtr);
+stage.addEventListener('pointercancel', endPtr);
+window.addEventListener('wheel', (e) => { if (prompterEl.hidden || benchRunning) return; eng.nudge += e.deltaY * (e.deltaMode === 1 ? lineH / 3 : 1) * (PS.mirrorV ? -1 : 1); e.preventDefault(); }, { passive: false });
+
+// 블루투스 키보드·리모컨(키 신호를 보내는 제품)
+window.addEventListener('keydown', (e) => {
+  if (prompterEl.hidden || e.isComposing || !$('dlg').hidden) return;
+  if (benchRunning) { if (e.code === 'Escape') { benchCancel = true; history.back(); } e.preventDefault(); return; }
+  if (!$('bench').hidden) { $('bench').hidden = true; updatePc(); e.preventDefault(); return; }
+  const big = e.shiftKey ? 5 : 1; let handled = true;
+  switch (e.code) {
+    case 'Space': case 'Enter': case 'NumpadEnter': case 'MediaPlayPause': if (!e.repeat) togglePlay(); break;
+    case 'ArrowDown': case 'ArrowRight': setStep(eng.step + big); break;
+    case 'ArrowUp': case 'ArrowLeft': setStep(eng.step - big); break;
+    case 'PageDown': eng.nudge += viewH * 0.8; break;
+    case 'PageUp': eng.nudge -= viewH * 0.8; break;
+    case 'Home': goTo(0); break;
+    case 'End': goTo(maxY); break;
+    case 'Equal': case 'NumpadAdd': setFontSize(PS.fontSize + 4); break;
+    case 'Minus': case 'NumpadSubtract': setFontSize(PS.fontSize - 4); break;
+    case 'KeyM': $('pc-mirror').click(); break;
+    case 'KeyV': $('pc-flip').click(); break;
+    case 'Escape': history.back(); break;
+    default: if (/^(Digit|Numpad)[0-9]$/.test(e.code)) { const d = +e.code.slice(-1); if (d === 0) togglePlay(false); else setStep(d * 3); } else handled = false;
+  }
+  if (handled) e.preventDefault();
+});
+
+// 화면 회전·주소창 변화 → 읽던 위치 유지하며 다시 배치
+let resizeRaf = 0;
+window.addEventListener('resize', () => {
+  if (prompterEl.hidden) return;
+  layoutDirty = true;
+  cancelAnimationFrame(resizeRaf);
+  resizeRaf = requestAnimationFrame(() => { const a = lastAnchor; relayout(); if (a) { restoreAnchor(a); lastPainted = NaN; paint(); } layoutDirty = false; rememberAnchor(); });
+});
+
+// ── 화면 꺼짐 방지 · 전체 화면 ─────────────────────────────────
+let wakeLock = null;
+async function acquireWake() {
+  if (!PS || !PS.keepAwake || prompterEl.hidden || !('wakeLock' in navigator)) return;
+  try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener?.('release', () => { wakeLock = null; }); } catch { wakeLock = null; }
+}
+function releaseWake() { try { wakeLock?.release(); } catch { /* 무시 */ } wakeLock = null; }
+document.addEventListener('visibilitychange', () => {
+  if (prompterEl.hidden) return;
+  if (document.visibilityState === 'visible') acquireWake();
+  else { eng.playing = false; eng.countdownLeft = 0; countEl.hidden = true; updatePc(); }   // 다른 앱으로 가면 일시정지
+});
+
+// ── 열기·닫기 ──────────────────────────────────────────────────
+function openPrompter(id, opts = {}) {
+  const s = scripts.find((x) => x.id === id); if (!s) return;
+  if (opts.bench) document.activeElement?.blur?.();
+  prompterEl.hidden = false;
+  history.pushState({ view: 'prompter' }, '');
+  if (S.fullscreen && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  }
+  renderScript(s.paras);
+  eng.step = clampStep(S.speed); eng.playing = false; eng.countdownLeft = 0; eng.y = 0; eng.v = 0; eng.nudge = 0; eng.lastTs = 0; eng.ended = false;
+  snap.num = 0; snap.den = 1; snap.acc = 0;
+  countEl.hidden = true; $('bench').hidden = true;
+  PS = null;
+  applyPrompterSettings({ ...S }, { force: true });
+  goTo(0);
+  updatePc();
+  acquireWake();
+  if (!running) { running = true; requestAnimationFrame(frame); }
+  document.fonts?.ready?.then(() => { if (prompterEl.hidden) return; const a = captureAnchor(); relayout(); if (a) { restoreAnchor(a); lastPainted = NaN; paint(); } });
+  if (opts.bench) setTimeout(runBench, 900); else showHud(T.hintKeys);
+}
+function closePrompter(viaUi = true) {
+  if (prompterEl.hidden) return;
+  benchCancel = true;
+  eng.playing = false; eng.countdownLeft = 0;
+  running = false;
+  prompterEl.hidden = true;
+  releaseWake();
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  if (viaUi) history.back();
+  renderLibrary();
+}
+
+// ── 속도 테스트 (PC판과 같은 측정·판정) ─────────────────────────
+const BENCH_STEPS = [5, 10, 20, 30, 40], BENCH_SETTLE = 1.5, BENCH_MEASURE = 6;
+let benchRec = null, benchRunning = false, benchCancel = false, lastReport = null;
+class FrameRecorder {
+  constructor(max = 4000) { this.ts = new Float64Array(max); this.y = new Float64Array(max); this.js = new Float64Array(max); this.n = 0; }
+  push(ts, y, js) { if (this.n < this.ts.length) { this.ts[this.n] = ts; this.y[this.n] = y; this.js[this.n] = js; this.n++; } }
+}
+const waitMs = (ms) => new Promise((r) => setTimeout(r, ms));
+const median = (a) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[b.length >> 1] : 0; };
+const mean = (a) => a.reduce((x, y) => x + y, 0) / (a.length || 1);
+const sd = (a) => { const m = mean(a); return Math.sqrt(mean(a.map((x) => (x - m) ** 2))); };
+const pct = (a, p) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.min(b.length - 1, Math.floor(b.length * p))] : 0; };
+function analyse(rec, step) {
+  const n = rec.n, gaps = [], moves = [], js = [];
+  for (let i = 1; i < n; i++) { gaps.push(rec.ts[i] - rec.ts[i - 1]); moves.push(rec.y[i] - rec.y[i - 1]); js.push(rec.js[i]); }
+  const interval = median(gaps);
+  let missed = 0, longGaps = 0;
+  for (const g of gaps) { const k = Math.round(g / interval); if (g > interval * 1.5) { missed += Math.max(1, k - 1); longGaps++; } }
+  const okMoves = moves.filter((m, i) => gaps[i] <= interval * 1.5);
+  const mv = mean(okMoves);
+  let unevenPct = mv ? (sd(okMoves) / mv) * 100 : 0;
+  const d = dpr();
+  let offGrid = 0;
+  for (let i = 0; i < n; i++) if (Math.abs(rec.y[i] * d - Math.round(rec.y[i] * d)) > 1e-6) offGrid++;
+  let period = 0;
+  if (PS.pixelSnap) {
+    const segs = []; let cur = [];
+    moves.forEach((m, i) => { if (gaps[i] > interval * 1.5) { if (cur.length) segs.push(cur); cur = []; return; } cur.push(Math.round(m * d)); });
+    if (cur.length) segs.push(cur);
+    const longest = Math.max(0, ...segs.map((x) => x.length));
+    const periodic = (st, P) => { let sum = 0; for (let i = 0; i < P; i++) sum += st[i]; let w = sum; for (let i = P; i < st.length; i++) { w += st[i] - st[i - P]; if (w !== sum) return false; } return true; };
+    for (let P = 1; P <= 240 && !period; P++) { if (longest < P * 3) break; if (segs.filter((x) => x.length >= P * 3).every((x) => periodic(x, P))) period = P; }
+    if (period) unevenPct = 0;
+  }
+  const stepPx = okMoves.map((m) => Math.round(Math.abs(m) * d));
+  const stepMin = stepPx.length ? Math.min(...stepPx) : 0, stepMax = stepPx.length ? Math.max(...stepPx) : 0, stepMean = mean(stepPx);
+  const secs = (rec.ts[n - 1] - rec.ts[0]) / 1000;
+  return {
+    mode: PS.pixelSnap ? 'pixel' : 'subpixel', offGridFrames: offGrid, stepPeriod: period, periodMs: period ? +(period * interval).toFixed(1) : 0,
+    stepMinPx: stepMin, stepMaxPx: stepMax, stepSpreadPct: +(PS.pixelSnap && stepMean ? ((stepMax - stepMin) / stepMean) * 100 : 0).toFixed(1),
+    cadenceHz: +(period ? 1000 / (period * interval) : 0).toFixed(1), step,
+    pxPerSec: Math.round(step * STEP_LINES_PER_SEC * lineH), actualPxPerSec: Math.round((rec.y[n - 1] - rec.y[0]) / secs),
+    frames: n, seconds: +secs.toFixed(2), fps: +((n - 1) / secs).toFixed(2), hz: +(1000 / interval).toFixed(2), intervalMs: +interval.toFixed(3),
+    jitterMs: +sd(gaps).toFixed(3), maxGapMs: +Math.max(...gaps).toFixed(2), missedFrames: missed, longGaps,
+    movePerFrame: +mv.toFixed(3), unevenPct: +unevenPct.toFixed(2), jsMsP99: +pct(js, 0.99).toFixed(3),
+  };
+}
+const WARN_SPREAD_PCT = 20, WARN_CADENCE_HZ = 25;
+function benchVerdict(r) { if (r.missedFrames > 1) return false; if (r.mode === 'pixel') return r.offGridFrames === 0 && r.stepPeriod > 0; return r.unevenPct < 3; }
+function benchWarn(r) { return benchVerdict(r) && r.mode === 'pixel' && r.stepSpreadPct >= WARN_SPREAD_PCT && r.cadenceHz > 0 && r.cadenceHz < WARN_CADENCE_HZ; }
+async function runBench() {
+  if (benchRunning || prompterEl.hidden) return;
+  benchRunning = true; benchCancel = false; updatePc();
+  const savedStep = eng.step;
+  eng.countdownLeft = 0; countEl.hidden = true;
+  const need = BENCH_STEPS.reduce((a, s) => a + s * STEP_LINES_PER_SEC * lineH * (BENCH_SETTLE + BENCH_MEASURE), 0) + viewH;
+  const orig = [...textEl.children]; let guard = 0;
+  while (maxY < need && orig.length && guard++ < 300) { for (const el of orig) textEl.appendChild(el.cloneNode(true)); relayout(); }
+  if (PS.fullscreen) for (let i = 0; i < 20 && !document.fullscreenElement; i++) await waitMs(100);
+  relayout(); goTo(0);
+  await waitMs(1200);
+  const viewport = { w: innerWidth, h: innerHeight, dpr: devicePixelRatio, screenW: screen.width, screenH: screen.height, fullscreen: !!document.fullscreenElement, orientation: screen.orientation?.type || '' };
+  const results = [];
+  for (let i = 0; i < BENCH_STEPS.length && !benchCancel; i++) {
+    const step = BENCH_STEPS[i];
+    hud.textContent = `${T.benchRunning} ${i + 1}/${BENCH_STEPS.length} · ${T.speed} ${step}`; hud.classList.add('show'); clearTimeout(hudTimer);
+    eng.step = step; eng.playing = true;
+    await waitMs(BENCH_SETTLE * 1000);
+    benchRec = new FrameRecorder();
+    await waitMs(BENCH_MEASURE * 1000);
+    const rec = benchRec; benchRec = null;
+    if (rec && rec.n > 10) results.push(analyse(rec, step));
+  }
+  eng.playing = false; eng.step = savedStep; hud.classList.remove('show');
+  while (textEl.children.length > orig.length) textEl.lastElementChild.remove();
+  relayout(); goTo(0);
+  benchRunning = false;
+  if (benchCancel || prompterEl.hidden) { updatePc(); return; }
+  lastReport = { time: new Date().toISOString(), app: 'Glide Prompter Mobile ' + VERSION, results,
+    pass: results.length === BENCH_STEPS.length && results.every(benchVerdict), warn: results.some(benchWarn),
+    warnRule: { spreadPct: WARN_SPREAD_PCT, cadenceHz: WARN_CADENCE_HZ }, viewport, fontSize: PS.fontSize, lineHeightPx: lineH,
+    mirror: { h: PS.mirrorH, v: PS.mirrorV }, pixelSnap: !!PS.pixelSnap, evenSteps: !!PS.evenSteps, wakeLock: !!wakeLock, userAgent: navigator.userAgent };
+  showBenchResult(lastReport);
+}
+function benchText(r) {
+  const L = ['Glide Prompter Mobile 속도 테스트 결과', `시각: ${new Date(r.time).toLocaleString('ko-KR')}`,
+    `판정: ${!r.pass ? '불합격 (끊김 있음)' : r.warn ? '주의 (끊김은 없으나 일부 속도에서 걸음 크기가 고르지 않음)' : '합격 (끊김 없음)'}`, '',
+    `기기: ${r.userAgent}`, `화면: ${r.viewport.w}×${r.viewport.h} @${r.viewport.dpr}x / 전체화면 ${r.viewport.fullscreen ? '예' : '아니오'} / ${r.viewport.orientation}`,
+    `글자 크기 ${r.fontSize}px, 줄 높이 ${Math.round(r.lineHeightPx)}px / 이동 방식: ${r.pixelSnap ? '픽셀 단위 이동' + (r.evenSteps ? ' + 고른 걸음' : '') : '소수점 이동'} / 화면 꺼짐 방지 ${r.wakeLock ? '동작' : '안 됨'}`, '',
+    '속도 | 초당 이동(목표→실제 px) | fps | 측정 주사율 | 간격 흔들림(ms) | 최대 간격(ms) | 놓친 프레임 | 걸음 반복 주기 | 프레임당 걸음(차이%) | 판정'];
+  for (const x of r.results) {
+    L.push([x.step, `${x.pxPerSec}→${x.actualPxPerSec}`, x.fps.toFixed(1), x.hz.toFixed(1) + 'Hz', x.jitterMs.toFixed(3), x.maxGapMs.toFixed(1), x.missedFrames,
+      x.mode === 'pixel' ? (x.stepPeriod ? `${x.stepPeriod}프레임(${x.periodMs}ms)` : '불규칙') : x.unevenPct.toFixed(2) + '%',
+      x.mode === 'pixel' ? `${x.stepMinPx}~${x.stepMaxPx}px(${x.stepSpreadPct}%)` : '-', !benchVerdict(x) ? '불합격' : benchWarn(x) ? '주의' : '합격'].join(' | '));
+  }
+  L.push('', '합격 기준: 단계마다 6초 동안 놓친 프레임 1개 이하, 글자가 소수점 위치에 놓인 프레임 0개, 걸음이 일정한 주기로 정확히 반복');
+  return L.join('\r\n');
+}
+function showBenchResult(r) {
+  const box = $('bench');
+  const cell = (x) => benchWarn(x) ? `<td class="warn">${T.benchWarn}</td>` : `<td class="${benchVerdict(x) ? 'ok' : 'bad'}">${benchVerdict(x) ? T.benchPass : T.benchFail}</td>`;
+  const rows = r.results.map((x) => `<tr><td>${x.step}</td><td>${x.fps.toFixed(1)}</td><td>${x.jitterMs.toFixed(2)}</td><td>${x.missedFrames}</td><td>${x.mode === 'pixel' ? `${x.stepMinPx}~${x.stepMaxPx}px` : x.unevenPct.toFixed(1) + '%'}</td>${cell(x)}</tr>`).join('');
+  const head = !r.pass ? `<span class="bad">${T.benchFail}</span>` : r.warn ? `<span class="warn">${T.benchWarn}</span>` : `<span class="ok">${T.benchPass}</span>`;
+  box.innerHTML = `<h2>${T.benchTitle} — ${head}</h2>
+    <p class="muted">${T.benchDisplay}: ${r.results[0]?.hz ?? '-'}Hz · ${r.viewport.w}×${r.viewport.h} @${r.viewport.dpr}x · ${r.pixelSnap ? T.pixelSnap : ''}${r.evenSteps ? ' · ' + T.evenSteps : ''}</p>
+    <table><thead><tr><th>${T.speed}</th><th>fps</th><th>${T.benchJitter}</th><th>${T.benchMissed}</th><th>${T.benchSpread}</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    ${r.warn ? `<p class="note">${T.benchWarnNote}</p>` : ''}
+    <div class="row" style="margin-top:14px"><button class="btn" id="bs-json">${T.benchSaveJson}</button><button class="btn" id="bs-txt">${T.benchSaveTxt}</button></div>
+    <button class="btn wide" id="bs-copy" style="margin-top:8px">${T.benchCopy}</button>
+    <button class="btn primary wide" id="bs-close" style="margin-top:10px">${T.benchClose}</button>`;
+  const stamp = r.time.replace(/[-:]/g, '').replace('T', '_').slice(0, 15);
+  $('bs-json').onclick = () => download(JSON.stringify(r, null, 2), `speedtest_mobile_${stamp}.json`, 'application/json');
+  $('bs-txt').onclick = () => download('\ufeff' + benchText(r), `speedtest_mobile_${stamp}.txt`, 'text/plain;charset=utf-8');
+  $('bs-copy').onclick = () => copyText(benchText(r) + '\n\n' + JSON.stringify(r));
+  $('bs-close').onclick = () => { box.hidden = true; updatePc(); };
+  for (const ev of ['pointerdown', 'pointerup']) box.addEventListener(ev, (e) => e.stopPropagation());
+  box.hidden = false;
+}
+
+// 자동 시험용(개발 중에만 씀)
+window.__engine = { backupJson, eng, get maxY() { return maxY; }, get lineH() { return lineH; }, get benchRunning() { return benchRunning; }, get report() { return lastReport; }, runBench, captureAnchor };
+
+// ── 시작 ───────────────────────────────────────────────────────
+loadStore();
+$('version').textContent = 'Glide Prompter Mobile v' + VERSION;
+applyLang();
+syncInputs();
+saveStore(true);
+history.replaceState({ view: 'v-list' }, '');
+prepareDownloads();
+</script>
+</body>
+</html>

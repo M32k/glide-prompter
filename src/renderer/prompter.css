@@ -99,5 +99,8 @@ body.hide-cursor, body.hide-cursor * { cursor: none; }
 #bench th { color: #8a91a0; font-weight: 600; font-size: 16px; }
 #bench .ok { color: #32d74b; font-weight: 700; }
 #bench .bad { color: #ff5c5c; font-weight: 700; }
+#bench .warn { color: #ffcc00; font-weight: 700; }
+#bench .note { color: #ffd966; font-size: 16px; margin: 6px 0; }
+#bench .fail, #bench .err { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; color: #b9c3d6; white-space: pre-wrap; word-break: break-all; }
 #bench .path { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 15px; color: #b9c3d6; word-break: break-all; }
 #bench .hint { color: #8a91a0; font-size: 16px; margin-bottom: 0; }

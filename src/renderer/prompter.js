@@ -243,7 +243,10 @@ function quantizeRate(p, hz) {
   // p: 프레임당 이동(화면 픽셀). 걸음 반복 주기가 0.1초 이하가 되도록 분모 제한
   // (한 주기 안에서 이상적인 위치와의 차이는 1픽셀 미만 → 눈에 보이지 않음, 속도 오차 3% 이내)
   if (p < 1e-3) return { num: 0, den: 1 };
-  const maxDen = Math.max(2, Math.min(16, Math.round(hz / 10)));   // 60Hz→6, 120Hz→12, 144Hz→14
+  // '고른 걸음'이 켜져 있으면 걸음 반복을 2프레임 이하로 묶는다(60Hz에서 30Hz 이상).
+  // 1,2,1,2,2 처럼 12Hz로 반복되는 박자는 눈에 '툭툭'으로 보이지만, 30Hz 교대는 거의 보이지 않는다.
+  // 대신 속도가 0.5픽셀/프레임 단위로 맞춰져 이웃 속도 단계가 같은 속도가 될 수 있다.
+  const maxDen = S && S.evenSteps ? 2 : Math.max(2, Math.min(16, Math.round(hz / 10)));   // 60Hz→6, 120Hz→12, 144Hz→14
   let best = null;
   const consider = (num, den) => {
     if (num < 1) return;
@@ -505,24 +508,49 @@ function analyse(rec, step) {
   let offGrid = 0;
   for (let i = 0; i < n; i++) if (Math.abs(rec.y[i] * d - Math.round(rec.y[i] * d)) > 1e-6) offGrid++;
   let period = 0;
-  if (S.pixelSnap && missed === 0) {
-    const st = moves.map((m) => Math.round(m * d));
-    for (let P = 1; P <= 240 && !period; P++) {
-      if (st.length < P * 3) break;
+  if (S.pixelSnap) {
+    // 놓친 프레임이 있으면 그 앞뒤로 구간을 나눠 각 구간에서 주기를 확인한다
+    // (1.0.2까지는 놓친 프레임이 1개만 있어도 주기 계산을 건너뛰어, 기준상 합격인데 '불규칙·불합격'으로 나왔다)
+    const segs = [];
+    let cur = [];
+    moves.forEach((m, i) => {
+      if (gaps[i] > interval * 1.5) { if (cur.length) segs.push(cur); cur = []; return; }
+      cur.push(Math.round(m * d));
+    });
+    if (cur.length) segs.push(cur);
+    const longest = Math.max(0, ...segs.map((x) => x.length));
+    const periodic = (st, P) => {
       let sum = 0; for (let i = 0; i < P; i++) sum += st[i];
-      let ok = true, w = sum;
-      for (let i = P; i < st.length && ok; i++) { w += st[i] - st[i - P]; if (w !== sum) ok = false; }
-      if (ok) period = P;
+      let w = sum;
+      for (let i = P; i < st.length; i++) { w += st[i] - st[i - P]; if (w !== sum) return false; }
+      return true;
+    };
+    for (let P = 1; P <= 240 && !period; P++) {
+      if (longest < P * 3) break;
+      // 주기를 판단할 만큼 긴 구간(주기의 3배 이상)이 모두 같은 주기로 반복되어야 한다
+      if (segs.filter((x) => x.length >= P * 3).every((x) => periodic(x, P))) period = P;
     }
     // 주기 단위로 보면 이동이 완전히 일정해야 한다 → 주기 묶음 기준 차이
     if (period) unevenPct = 0;
   }
+  // 프레임마다 실제로 움직인 픽셀 수(화면 픽셀) — 주기가 규칙적이어도 1,2,1,2,2 처럼 걸음 크기가 다르면 떨려 보인다.
+  // (1.0.2까지는 주기가 규칙적이면 차이를 0으로 적어 이 떨림이 결과에 드러나지 않았다)
+  const stepPx = okMoves.map((m) => Math.round(Math.abs(m) * d));
+  const stepMin = stepPx.length ? Math.min(...stepPx) : 0;
+  const stepMax = stepPx.length ? Math.max(...stepPx) : 0;
+  const stepMean = mean(stepPx);
+  const stepSpreadPct = S.pixelSnap && stepMean ? ((stepMax - stepMin) / stepMean) * 100 : 0;
+  const cadenceHz = period ? 1000 / (period * interval) : 0;
   const secs = (rec.ts[n - 1] - rec.ts[0]) / 1000;
   return {
     mode: S.pixelSnap ? 'pixel' : 'subpixel',
     offGridFrames: offGrid,
     stepPeriod: period,
     periodMs: period ? +(period * interval).toFixed(1) : 0,
+    stepMinPx: stepMin,
+    stepMaxPx: stepMax,
+    stepSpreadPct: +stepSpreadPct.toFixed(1),
+    cadenceHz: +cadenceHz.toFixed(1),
     step,
     pxPerSec: Math.round(step * STEP_LINES_PER_SEC * lineH),
     actualPxPerSec: Math.round((rec.y[n - 1] - rec.y[0]) / ((rec.ts[n - 1] - rec.ts[0]) / 1000)),
@@ -541,11 +569,29 @@ function analyse(rec, step) {
   };
 }
 
+// 걸음 크기 차이가 이 비율 이상이면서 반복 박자가 이 주파수보다 느리면 '주의' (눈에 툭툭 끊겨 보일 수 있음)
+const WARN_SPREAD_PCT = 20;
+const WARN_CADENCE_HZ = 25;
 function benchVerdict(r) {
   // 놓친 프레임 1개 이하 + (픽셀 단위 이동: 소수점 위치 0프레임·걸음이 규칙적으로 반복 / 기존 방식: 이동 차이 3% 미만)
   if (r.missedFrames > 1) return false;
   if (r.mode === 'pixel') return r.offGridFrames === 0 && r.stepPeriod > 0;
   return r.unevenPct < 3;
+}
+function benchWarn(r) {
+  return benchVerdict(r) && r.mode === 'pixel' && r.stepSpreadPct >= WARN_SPREAD_PCT && r.cadenceHz > 0 && r.cadenceHz < WARN_CADENCE_HZ;
+}
+const verdictCell = (r) => benchWarn(r) ? `<td class="warn">${T.benchWarn}</td>`
+  : `<td class="${benchVerdict(r) ? 'ok' : 'bad'}">${benchVerdict(r) ? T.benchPass : T.benchFail}</td>`;
+
+// 전체 화면 전환이 끝나 창이 모니터를 정확히 덮을 때까지 기다린다(최대 3초).
+// 1.0.2에서는 전환 도중에 측정을 시작해 화면 높이가 1079px로 기록되고 작업 표시줄이 보이는 경우가 있었다.
+async function waitFullscreen() {
+  if (!S.fullscreen) return true;
+  const full = () => window.innerWidth === screen.width && window.innerHeight === screen.height;
+  for (let i = 0; i < 30 && !full(); i++) await waitMs(100);
+  if (full()) await waitMs(300);   // 전환 직후 한두 프레임은 흔들릴 수 있다
+  return full();
 }
 
 async function runBench() {
@@ -563,7 +609,12 @@ async function runBench() {
     relayout(0);
   }
   goTo(0);
+  const fullscreenOk = await waitFullscreen();
+  if (fullscreenOk) relayout(0);   // 화면 크기가 바뀌었으면 여백·끝 위치 다시 계산
+  goTo(0);
   await waitMs(1200);  // 처음 레이아웃·래스터가 끝날 때까지
+  const viewport = { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio,
+    screenW: screen.width, screenH: screen.height, fullscreenOk };
   const results = [];
   for (let i = 0; i < BENCH_STEPS.length && !benchCancel; i++) {
     const step = BENCH_STEPS[i];
@@ -587,25 +638,36 @@ async function runBench() {
   benchRunning = false;
   if (benchCancel) return;
   const report = { results, pass: results.length === BENCH_STEPS.length && results.every(benchVerdict),
-    viewport: { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio }, fontSize: S.fontSize, lineHeightPx: lineH,
-    mirror: { h: S.mirrorH, v: S.mirrorV }, pixelSnap: !!S.pixelSnap, userAgent: navigator.userAgent };
+    warn: results.some(benchWarn), warnRule: { spreadPct: WARN_SPREAD_PCT, cadenceHz: WARN_CADENCE_HZ },
+    viewport, fontSize: S.fontSize, lineHeightPx: lineH,
+    mirror: { h: S.mirrorH, v: S.mirrorV }, pixelSnap: !!S.pixelSnap, evenSteps: !!S.evenSteps, userAgent: navigator.userAgent };
   const savedTo = await api.prompter.saveBench(report).catch((e) => ({ error: String(e.message || e) }));
   showBenchResult(report, savedTo);
 }
 
 function showBenchResult(report, savedTo) {
   const box = document.getElementById('bench');
+  const pix = !!report.pixelSnap;
   const rows = report.results.map((r) =>
-    `<tr><td>${r.step}</td><td>${r.fps.toFixed(1)}</td><td>${r.jitterMs.toFixed(2)}</td><td>${r.maxGapMs.toFixed(1)}</td><td>${r.missedFrames}</td><td>${r.mode === 'pixel' ? (r.stepPeriod ? `${r.stepPeriod}${T.benchFrames} (${r.periodMs}ms)` : T.benchIrregular) : r.unevenPct.toFixed(2) + '%'}</td><td class="${benchVerdict(r) ? 'ok' : 'bad'}">${benchVerdict(r) ? T.benchPass : T.benchFail}</td></tr>`).join('');
-  const where = savedTo?.path ? `${T.benchSaved}<br><span class="path"></span>` : `${T.benchSaveFailed} ${savedTo?.error || ''}`;
-  box.innerHTML = `<h2>${T.benchTitle} — <span class="${report.pass ? 'ok' : 'bad'}">${report.pass ? T.benchPass : T.benchFail}</span></h2>
-    <p>${T.benchDisplay}: ${report.results[0]?.hz ?? '-'}Hz · ${report.viewport.w}×${report.viewport.h} @${report.viewport.dpr}x · ${S.pixelSnap ? T.pixelSnap : T.subpixelMode}</p>
-    <table><thead><tr><th>${T.speed}</th><th>fps</th><th>${T.benchJitter}</th><th>${T.benchMaxGap}</th><th>${T.benchMissed}</th><th>${S.pixelSnap ? T.benchPeriod : T.benchUneven}</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="where">${where}</p><p class="hint">${T.benchClose}</p>`;
+    `<tr><td>${r.step}</td><td>${r.fps.toFixed(1)}</td><td>${r.jitterMs.toFixed(2)}</td><td>${r.maxGapMs.toFixed(1)}</td><td>${r.missedFrames}</td><td>${r.mode === 'pixel' ? (r.stepPeriod ? `${r.stepPeriod}${T.benchFrames} (${r.periodMs}ms)` : T.benchIrregular) : r.unevenPct.toFixed(2) + '%'}</td>${pix ? `<td>${r.stepMinPx}~${r.stepMaxPx}px (${r.stepSpreadPct}%)</td>` : ''}${verdictCell(r)}</tr>`).join('');
+  const where = savedTo?.path ? `${T.benchSaved}<br><span class="path"></span>` : `${T.benchSaveFailed} <span class="err"></span>`;
+  const head = !report.pass ? `<span class="bad">${T.benchFail}</span>` : report.warn ? `<span class="warn">${T.benchWarn}</span>` : `<span class="ok">${T.benchPass}</span>`;
+  const notes = [];
+  if (report.warn) notes.push(`<p class="note">${T.benchWarnNote}</p>`);
+  if (!report.viewport.fullscreenOk && S.fullscreen) notes.push(`<p class="note">${T.benchNotFull}</p>`);
+  if (savedTo?.failed?.length) notes.push(`<p class="note">${T.benchFallback}<br><span class="fail"></span></p>`);
+  box.innerHTML = `<h2>${T.benchTitle} — ${head}</h2>
+    <p>${T.benchDisplay}: ${report.results[0]?.hz ?? '-'}Hz · ${report.viewport.w}×${report.viewport.h} @${report.viewport.dpr}x · ${pix ? T.pixelSnap : T.subpixelMode}${pix && report.evenSteps ? ' · ' + T.evenSteps : ''}</p>
+    <table><thead><tr><th>${T.speed}</th><th>fps</th><th>${T.benchJitter}</th><th>${T.benchMaxGap}</th><th>${T.benchMissed}</th><th>${pix ? T.benchPeriod : T.benchUneven}</th>${pix ? `<th>${T.benchSpread}</th>` : ''}<th></th></tr></thead><tbody>${rows}</tbody></table>
+    ${notes.join('')}<p class="where">${where}</p><p class="hint">${T.benchClose}</p>`;
   const span = box.querySelector('.path');
   if (span) span.textContent = savedTo.path;   // 경로는 글자 그대로 표시
+  const err = box.querySelector('.err');
+  if (err) err.textContent = savedTo?.error || '';
+  const fail = box.querySelector('.fail');
+  if (fail) fail.textContent = savedTo.failed.map((f) => `${f.dir} — ${f.error}`).join('\n');
   box.hidden = false;
-  api.prompter.benchDone({ pass: report.pass, path: savedTo?.path || null });
+  api.prompter.benchDone({ pass: report.pass, warn: report.warn, path: savedTo?.path || null });
 }
 
 // 검증용 훅(개발 중 자동 테스트에서 사용)

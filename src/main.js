@@ -42,6 +42,7 @@ const DEFAULT_SETTINGS = {
   displayId: null,       // 프롬프터를 띄울 모니터
   fullscreen: true,
   pixelSnap: true,       // 픽셀 단위 이동(글자 떨림 방지)
+  evenSteps: false,      // 픽셀 단위 이동일 때 걸음 반복을 2프레임 이하로(박자 떨림 줄임, 속도는 0.5px/프레임 단위)
   window: null,          // 메인 창 위치·크기
 };
 
@@ -407,46 +408,61 @@ async function saveBench(report) {
   const stamp = `${t.getFullYear()}${p2(t.getMonth() + 1)}${p2(t.getDate())}_${p2(t.getHours())}${p2(t.getMinutes())}${p2(t.getSeconds())}`;
   const base = `speedtest_${stamp}_${os.hostname().replace(/[^\w-]/g, '')}`;
   const text = benchText(full);
+  // 포터블 exe는 임시 폴더에 풀려 실행되므로 exe 위치는 PORTABLE_EXECUTABLE_DIR로만 알 수 있다.
+  // 설치판(NSIS)·맥에서는 이 값이 없어 처음부터 바탕화면에 저장한다.
   const dirs = [process.env.PORTABLE_EXECUTABLE_DIR, app.getPath('desktop'), path.join(dataDir(), 'speedtests')].filter(Boolean);
-  let lastErr = null;
+  // 앞 위치에 못 쓰고 다음 위치로 넘어간 경우, 그 이유를 결과 파일과 화면에 남긴다
+  // (1.0.2는 NAS 폴더에 쓰기가 실패해도 아무 표시 없이 바탕화면에 저장했다)
+  const failed = [];
   for (const dir of dirs) {
     try {
       fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, base + '.json'), JSON.stringify(full, null, 2), 'utf8');
-      fs.writeFileSync(path.join(dir, base + '.txt'), '\ufeff' + text, 'utf8');
-      return { path: path.join(dir, base + '.txt') };
-    } catch (err) { lastErr = err; }
+      const withLog = failed.length ? { ...full, saveFallback: failed } : full;
+      const txt = failed.length ? text + '\r\n\r\n' + fallbackText(failed) : text;
+      fs.writeFileSync(path.join(dir, base + '.json'), JSON.stringify(withLog, null, 2), 'utf8');
+      fs.writeFileSync(path.join(dir, base + '.txt'), '\ufeff' + txt, 'utf8');
+      return { path: path.join(dir, base + '.txt'), failed };
+    } catch (err) { failed.push({ dir, error: `${err.code || ''} ${err.message || err}`.trim() }); }
   }
-  throw lastErr || new Error('저장할 곳이 없습니다');
+  throw new Error(fallbackText(failed));
+}
+
+function fallbackText(failed) {
+  return ['아래 위치에는 저장하지 못해 다음 위치로 넘어갔습니다:', ...failed.map((f) => `  ${f.dir} — ${f.error}`)].join('\r\n');
 }
 
 function benchText(r) {
   const L = [];
   L.push('Glide Prompter 속도 테스트 결과');
   L.push(`시각: ${new Date(r.time).toLocaleString('ko-KR')}`);
-  L.push(`판정: ${r.pass ? '합격 (끊김 없음)' : '불합격 (끊김 있음)'}`);
+  L.push(`판정: ${!r.pass ? '불합격 (끊김 있음)' : r.warn ? '주의 (끊김은 없으나 일부 속도에서 걸음 크기가 고르지 않음)' : '합격 (끊김 없음)'}`);
   L.push('');
   L.push(`컴퓨터: ${r.env.host} / ${r.env.os} / ${r.env.cpu} (${r.env.cores}코어) / ${r.env.memoryGB}GB`);
   if (r.env.display) L.push(`프롬프터 모니터: ${r.env.display.size.width}×${r.env.display.size.height} @${r.env.display.scaleFactor}x / ${r.env.display.hz ? r.env.display.hz + 'Hz' : '주사율 알 수 없음'} / 전체화면 ${r.env.display.fullscreen ? '예' : '아니오'}`);
   const f = r.env.gpu?.feature || {};
   L.push(`GPU 가속: 합성 ${f.gpu_compositing || '-'} / 래스터 ${f.rasterization || '-'}`);
-  L.push(`글자 크기 ${r.fontSize}px, 줄 높이 ${Math.round(r.lineHeightPx)}px, 화면 ${r.viewport.w}×${r.viewport.h}`);
-  L.push(`이동 방식: ${r.pixelSnap ? '픽셀 단위 이동(글자 선명)' : '소수점 이동(기존 방식)'}`);
+  L.push(`글자 크기 ${r.fontSize}px, 줄 높이 ${Math.round(r.lineHeightPx)}px, 화면 ${r.viewport.w}×${r.viewport.h}` +
+    (r.viewport.screenW ? ` (모니터 ${r.viewport.screenW}×${r.viewport.screenH}${r.viewport.fullscreenOk === false ? ', 창이 모니터를 다 덮지 못한 채 측정' : ''})` : ''));
+  L.push(`이동 방식: ${r.pixelSnap ? '픽셀 단위 이동(글자 선명)' + (r.evenSteps ? ' + 고른 걸음' : '') : '소수점 이동(기존 방식)'}`);
   L.push('');
   const pix = !!r.pixelSnap;
-  L.push(`속도 | 초당 이동(목표→실제 px) | fps  | 측정 주사율 | 간격 흔들림(ms) | 최대 간격(ms) | 놓친 프레임 | ${pix ? '소수점 위치 프레임 | 걸음 반복 주기' : '이동 고르기(차이%)'} | 판정`);
+  const rule = r.warnRule || { spreadPct: 20, cadenceHz: 25 };
+  L.push(`속도 | 초당 이동(목표→실제 px) | fps  | 측정 주사율 | 간격 흔들림(ms) | 최대 간격(ms) | 놓친 프레임 | ${pix ? '소수점 위치 프레임 | 걸음 반복 주기 | 프레임당 걸음(차이%)' : '이동 고르기(차이%)'} | 판정`);
   for (const x of r.results) {
     const ok = x.missedFrames <= 1 && (pix ? x.offGridFrames === 0 && x.stepPeriod > 0 : x.unevenPct < 3);
+    const warn = ok && pix && x.stepSpreadPct >= rule.spreadPct && x.cadenceHz > 0 && x.cadenceHz < rule.cadenceHz;
     const tail = pix
-      ? [String(x.offGridFrames).padStart(16), (x.stepPeriod ? `${x.stepPeriod}프레임(${x.periodMs}ms)` : '불규칙').padStart(14)]
+      ? [String(x.offGridFrames).padStart(16), (x.stepPeriod ? `${x.stepPeriod}프레임(${x.periodMs}ms)` : '불규칙').padStart(14),
+        (x.stepMaxPx != null ? `${x.stepMinPx}~${x.stepMaxPx}px(${x.stepSpreadPct}%)` : '-').padStart(18)]
       : [(x.unevenPct.toFixed(2) + '%').padStart(16)];
     L.push([String(x.step).padStart(4), `${x.pxPerSec}→${x.actualPxPerSec ?? '-'}`.padStart(18), x.fps.toFixed(1).padStart(5), (x.hz.toFixed(1) + 'Hz').padStart(10),
-      x.jitterMs.toFixed(3).padStart(14), x.maxGapMs.toFixed(1).padStart(12), String(x.missedFrames).padStart(10), ...tail, ok ? '합격' : '불합격'].join(' | '));
+      x.jitterMs.toFixed(3).padStart(14), x.maxGapMs.toFixed(1).padStart(12), String(x.missedFrames).padStart(10), ...tail, !ok ? '불합격' : warn ? '주의' : '합격'].join(' | '));
   }
   L.push('');
   L.push(pix
     ? '합격 기준: 단계마다 6초 동안 놓친 프레임 1개 이하, 글자가 소수점 위치에 놓인 프레임 0개, 걸음이 일정한 주기로 정확히 반복'
     : '합격 기준: 단계마다 6초 동안 놓친 프레임 1개 이하, 프레임당 이동 거리 차이 3% 미만');
+  if (pix) L.push(`주의 기준: 합격이지만 프레임당 걸음 크기 차이가 ${rule.spreadPct}% 이상이고 걸음 반복이 초당 ${rule.cadenceHz}회보다 느림 → 글자가 '툭툭' 끊겨 보일 수 있음 ("고른 걸음"을 켜면 줄어듦)`);
   return L.join('\r\n');
 }
 
