@@ -38,7 +38,9 @@ const eng = {
   deltas: [],
   countdownLeft: 0,
   ended: false,
+  resumed: false,  // 이어 읽기로 연 뒤 아직 재생하지 않음(첫 재생에 카운트다운)
 };
+let curId = null, curBench = false, lastSentResume = '';
 
 // 성능 측정
 const perf = { frames: 0, drops: 0, since: performance.now(), fps: 0, dropsPerSec: 0, maxGap: 0, lastMaxGap: 0 };
@@ -126,6 +128,8 @@ function applySettings(next, { keepPosition = true, force = false } = {}) {
   root.setProperty('--marker-pos', S.markerPos + 'vh');
   if (document.body.style.background !== S.bgColor) document.body.style.background = S.bgColor;
   if (marker.hidden !== !S.showMarker) marker.hidden = !S.showMarker;
+  const mcls = S.markerStyle === 'band' ? 'band' : 'tally';
+  if (marker.className !== mcls) marker.className = mcls;
   const sx = S.mirrorH ? -1 : 1, sy = S.mirrorV ? -1 : 1;
   const tf = (sx === 1 && sy === 1) ? 'none' : `scale(${sx}, ${sy})`;
   if (applied.mirror !== tf) { applied.mirror = tf; stage.style.transform = tf; }
@@ -171,6 +175,7 @@ function estimateInterval(delta) {
 function frame(ts) {
   const frameStart = performance.now();
   requestAnimationFrame(frame);
+  if (!S) return;   // 대본·설정을 받기 전(창이 막 열린 순간)
   if (!eng.lastTs) { eng.lastTs = ts; return; }
   let delta = ts - eng.lastTs;
   eng.lastTs = ts;
@@ -295,11 +300,14 @@ function togglePlay(force) {
     eng.countdownLeft = 0;
     countEl.hidden = true;
     showHud(T.paused);
+    saveResume();
     return;
   }
   if (eng.ended || eng.y >= maxY) { eng.y = 0; eng.ended = false; paint(); }
   if (eng.step === 0) eng.step = 1;
-  if (S.countdown > 0 && eng.y === 0 && eng.step > 0) {
+  const fromStart = eng.y === 0 || eng.resumed;
+  eng.resumed = false;
+  if (S.countdown > 0 && fromStart && eng.step > 0) {
     eng.countdownLeft = S.countdown;
     countEl.textContent = String(S.countdown);
     countEl.hidden = false;
@@ -332,8 +340,29 @@ function persistSoon(patch) {
   persistTimer = setTimeout(() => { api.prompter.persist(persistPatch); persistPatch = {}; }, 400);
 }
 
-// 창을 닫을 때 아직 보내지 않은 설정 변경을 바로 보낸다
+// ── 이어 읽기: 멈출 때 · 다른 대본을 열 때 · 창을 닫을 때 · 재생 중 15초마다 위치를 보낸다 ──
+function currentResume() {
+  // 창이 닫히거나 숨는 도중(크기 0 등)에는 배치 값이 틀릴 수 있다 → 판단하지 않음(undefined)
+  if (!(maxY > 0) || layoutDirty || window.innerHeight < 50 || window.innerWidth < 50 || !textEl.offsetHeight) return undefined;
+  const pct = eng.y / maxY * 100;
+  const nearEnd = eng.ended || pct >= 99.5 || maxY - eng.y < lineH * 2;   // 마지막 두 줄 안이면 다 읽은 것으로
+  const a = pct > 0.5 && !nearEnd ? captureAnchor() : null;
+  return a ? { idx: a.idx, frac: Math.round(a.frac * 1e4) / 1e4, pct: Math.round(pct * 10) / 10 } : null;
+}
+function saveResume(sync = false) {
+  if (!curId || curBench || benchRunning) return;
+  const r = currentResume();
+  if (r === undefined) return;
+  const key = curId + JSON.stringify(r);
+  if (key === lastSentResume) return;
+  lastSentResume = key;
+  if (sync) api.prompter.resumeSync(curId, r); else api.prompter.resume(curId, r);
+}
+setInterval(() => { if (eng.playing) saveResume(); }, 15000);
+
+// 창을 닫을 때 아직 보내지 않은 설정 변경과 읽던 위치를 바로 보낸다
 window.addEventListener('beforeunload', () => {
+  saveResume(true);
   if (!Object.keys(persistPatch).length) return;
   clearTimeout(persistTimer);
   api.prompter.persist(persistPatch);
@@ -349,7 +378,7 @@ function showHud(text) {
 }
 
 function command(c) {
-  if (benchRunning && c?.type !== 'bench') return;
+  if (!S || (benchRunning && c?.type !== 'bench')) return;
   switch (c?.type) {
     case 'toggle': togglePlay(); break;
     case 'play': togglePlay(true); break;
@@ -367,7 +396,7 @@ function command(c) {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (e.isComposing) return;
+  if (e.isComposing || !S) return;
   if (benchRunning) {           // 측정 중에는 다른 키를 막아 결과가 흐트러지지 않게
     if (e.code === 'Escape') { benchCancel = true; api.prompter.closeSelf(); }
     e.preventDefault();
@@ -401,7 +430,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('wheel', (e) => {
-  if (benchRunning) { e.preventDefault(); return; }
+  if (benchRunning || !S) { e.preventDefault(); return; }
   const unit = e.deltaMode === 1 ? lineH / 3 : e.deltaMode === 2 ? viewH : 1;
   jump(e.deltaY * unit * (S.mirrorV ? -1 : 1));
   e.preventDefault();
@@ -411,7 +440,7 @@ window.addEventListener('wheel', (e) => {
 let focusedAt = 0;
 window.addEventListener('focus', () => { focusedAt = performance.now(); });
 window.addEventListener('mousedown', (e) => {
-  if (e.button !== 0 || benchRunning) return;
+  if (e.button !== 0 || benchRunning || !S) return;
   const benchBox = document.getElementById('bench');
   if (!benchBox.hidden) { benchBox.hidden = true; return; }
   if (performance.now() - focusedAt < 250) return;
@@ -430,6 +459,8 @@ window.addEventListener('mousemove', () => {
 // 그래서 크기가 바뀌기 전에 기억해 둔 위치(lastAnchor)로 되돌린다.
 let resizeRaf = 0;
 window.addEventListener('resize', () => {
+  if (!S) return;   // 대본을 받기 전에는 다시 배치할 것이 없음
+  if (window.innerHeight < 50 || window.innerWidth < 50) return;   // 닫히는 중·최소화: 읽던 위치를 건드리지 않음
   layoutDirty = true;
   cancelAnimationFrame(resizeRaf);
   resizeRaf = requestAnimationFrame(() => {
@@ -671,21 +702,28 @@ function showBenchResult(report, savedTo) {
 }
 
 // 검증용 훅(개발 중 자동 테스트에서 사용)
-window.__engine = { runBench, get benchRunning() { return benchRunning; }, eng, perf, captureAnchor: () => captureAnchor(), get maxY() { return maxY; }, get lineH() { return lineH; }, command };
+window.__engine = { goTo, runBench, get benchRunning() { return benchRunning; }, eng, perf, captureAnchor: () => captureAnchor(), get maxY() { return maxY; }, get lineH() { return lineH; }, command };
 
 // ── 시작 ───────────────────────────────────────────────────────
-api.prompter.onLoad(({ paras, title, settings, bench }) => {
+api.prompter.onLoad(({ id, paras, title, settings, bench, resume }) => {
+  saveResume();   // 열려 있던 대본의 위치부터 저장
+  curId = id || null; curBench = !!bench; lastSentResume = '';
   document.title = title ? `${title} — Glide Prompter` : 'Glide Prompter';
   S = settings;
   eng.step = clampStep(settings.speed);
   eng.playing = false; eng.countdownLeft = 0; countEl.hidden = true;
   renderScript(paras);
   applySettings(settings, { keepPosition: false, force: true });
+  eng.resumed = false;
+  if (resume && !bench && resume.pct > 0 && resume.pct < 100) {
+    if (textEl.children[resume.idx]) restoreAnchor(resume); else eng.y = clamp(maxY * resume.pct / 100, 0, maxY);
+    eng.resumed = eng.y > 0; lastPainted = NaN; paint(); rememberAnchor();
+  }
   // 글꼴이 늦게 로드되면 높이가 바뀌므로 다시 계산
   document.fonts.ready.then(() => { const a = captureAnchor(); relayout(0); if (a) { restoreAnchor(a); lastPainted = NaN; paint(); } });
   document.getElementById('bench').hidden = true;
   if (bench) document.fonts.ready.then(() => setTimeout(runBench, 800));
-  else showHud(T.hintKeys);
+  else showHud(eng.resumed ? T.resumeHud.replace('{p}', String(Math.max(1, Math.round(resume.pct)))) : T.hintKeys);
 });
 api.prompter.onSettings((s) => applySettings(s));
 api.prompter.onCmd(command);

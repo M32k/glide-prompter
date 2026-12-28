@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:">
 <title>Glide Prompter</title>
+<link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="control.css">
 </head>
 <body>
@@ -11,7 +12,7 @@
   <!-- 대본 목록 -->
   <aside id="sidebar">
     <header>
-      <h1 data-t="library"></h1>
+      <h1 class="cap" data-t="library"></h1>
       <div class="row">
         <button id="btn-new" class="btn" data-t="newScript"></button>
         <button id="btn-import" class="btn" data-t="importFiles"></button>
@@ -109,6 +110,8 @@
       <label class="field"><span><span data-t="markerPos"></span> <b id="markerPos-val"></b></span>
         <input id="markerPos" type="range" min="5" max="80" step="1"></label>
       <label class="color"><input id="markerColor" type="color"> <span data-t="markerColor"></span></label>
+      <label class="field"><span data-t="markerStyle"></span>
+        <select id="markerStyle"><option value="tally" data-t="markerTally"></option><option value="band" data-t="markerBand"></option></select></label>
       <label class="field"><span><span data-t="smooth"></span> <b id="smooth-val"></b></span>
         <input id="smooth" type="range" min="0.05" max="1" step="0.05"></label>
       <label class="field"><span data-t="countdown"></span>

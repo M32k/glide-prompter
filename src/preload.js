@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('api', {
     importDialog: () => call('lib:import'),
     importFiles: (files) => call('lib:importPaths', Array.from(files).map((f) => webUtils.getPathForFile(f)).filter(Boolean)),
     exportScript: (id) => call('lib:export', id),
+    onChanged: (fn) => on('lib:changed', fn),
   },
   settings: {
     get: () => call('settings:get'),
@@ -49,6 +50,8 @@ contextBridge.exposeInMainWorld('api', {
     onSettings: (fn) => on('prompter:settings', fn),
     status: (s) => ipcRenderer.send('prompter:status', s),
     persist: (p) => ipcRenderer.send('prompter:persist', p),
+    resume: (id, r) => ipcRenderer.send('prompter:resume', id, r),
+    resumeSync: (id, r) => ipcRenderer.sendSync('prompter:resumeSync', id, r),
     toggleFullscreen: () => ipcRenderer.send('prompter:toggleFullscreen'),
     closeSelf: () => ipcRenderer.send('prompter:closeSelf'),
     saveBench: (report) => call('bench:save', report),

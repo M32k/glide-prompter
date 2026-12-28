@@ -33,6 +33,7 @@ const DEFAULT_SETTINGS = {
   margin: 8,             // 좌우 여백 %
   markerPos: 33,         // 읽기 위치 표시선(화면 위에서 %)
   markerColor: '#ff3b30',
+  markerStyle: 'tally',  // 표시선 모양: tally(왼쪽 빨간 막대) | band(띠 + 화살표)
   showMarker: true,
   mirrorH: false,
   mirrorV: false,
@@ -68,6 +69,8 @@ function sanitizeSettings(patch) {
       if (['ko', 'en', 'ja'].includes(v)) out[k] = v;
     } else if (k === 'align') {
       if (['left', 'center'].includes(v)) out[k] = v;
+    } else if (k === 'markerStyle') {
+      if (['tally', 'band'].includes(v)) out[k] = v;
     } else if (k === 'fontFamily') {
       if (typeof v === 'string') out[k] = v.slice(0, 120);
     } else if (k === 'displayId') {
@@ -102,6 +105,34 @@ const scriptPath = (id) => {
 };
 
 function saveLibrary() { writeJsonAtomic(libFile(), library); }
+
+// 목록에 보여 줄 글자 수·예상 읽기 시간(분)
+// 소리 내어 읽는 빠르기(대략, 1분에): 한글 280자 · 한자·가나 300자 · 영문 등 900자(약 150단어)
+function statsOf(paras) {
+  const text = rtf.toText(paras);
+  const all = text.replace(/\s/g, '').length;
+  const ko = (text.match(/[\uac00-\ud7a3\u3131-\u318e]/g) || []).length;
+  const cj = (text.match(/[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/g) || []).length;
+  return { chars: text.length, mins: Math.round((ko / 280 + cj / 300 + Math.max(0, all - ko - cj) / 900) * 100) / 100 };
+}
+// 이어 읽기 위치 검사: { idx: 문단 번호, frac: 문단 안 비율, pct: 전체 진행률 } — 이상하면 버림
+function cleanResume(r) {
+  if (!r || typeof r !== 'object') return null;
+  const idx = Math.floor(Number(r.idx)), frac = Number(r.frac), pct = Number(r.pct);
+  if (!Number.isFinite(idx) || idx < 0 || idx > 1e6 || !Number.isFinite(frac) || !Number.isFinite(pct) || pct <= 0 || pct >= 100) return null;
+  return { idx, frac: Math.min(1, Math.max(0, frac)), pct: Math.round(pct * 10) / 10 };
+}
+function setResume(id, r) {
+  const item = library.find((s) => s.id === id);
+  if (!item) return false;
+  const clean = cleanResume(r);
+  const before = JSON.stringify(item.resume || null);
+  if (clean) item.resume = clean; else delete item.resume;
+  if (JSON.stringify(item.resume || null) === before) return false;
+  saveLibrary();
+  sendMain('lib:changed', library);
+  return true;
+}
 function saveSettings() { writeJsonAtomic(settingsFile(), settings); }
 
 function initStore() {
@@ -116,14 +147,20 @@ function initStore() {
     addScript('사용 안내', rtf.parseText(sample));
   }
   // 파일이 사라진 항목 정리
-  library = library.filter((s) => { try { return fs.existsSync(scriptPath(s.id)); } catch { return false; } });
+  library = library.filter((s) => s && typeof s.id === 'string' && (() => { try { return fs.existsSync(scriptPath(s.id)); } catch { return false; } })());
+  // 1.0.3 이전 목록: 글자 수·읽기 시간 채우기, 이어 읽기 값 검사
+  for (const s of library) {
+    if (!Number.isFinite(s.chars) || !Number.isFinite(s.mins)) { try { Object.assign(s, statsOf(loadScript(s.id))); } catch { s.chars = 0; s.mins = 0; } }
+    const r = cleanResume(s.resume); if (r) s.resume = r; else delete s.resume;
+    if (!(Number(s.used) > 0)) delete s.used;
+  }
   saveLibrary();
 }
 
 function addScript(title, paras) {
   const id = newId();
   writeFileAtomic(scriptPath(id), rtf.toRtf(paras));
-  const item = { id, title: String(title || '제목 없음').slice(0, 200), updated: Date.now() };
+  const item = { id, title: String(title || '제목 없음').slice(0, 200), updated: Date.now(), ...statsOf(paras) };
   library.push(item);
   saveLibrary();
   return item;
@@ -191,7 +228,8 @@ function targetDisplay() {
 function openPrompter(id, opts = {}) {
   const paras = loadScript(id);
   const item = library.find((s) => s.id === id);
-  const payload = { paras, title: item?.title || '', settings, bench: !!opts.bench };
+  const payload = { id, paras, title: item?.title || '', settings, bench: !!opts.bench, resume: opts.bench ? null : cleanResume(item?.resume) };
+  if (item && !opts.bench) { item.used = Date.now(); saveLibrary(); sendMain('lib:changed', library); }
 
   if (prompterWin && !prompterWin.isDestroyed()) {
     prompterWin.webContents.send('prompter:load', payload);
@@ -268,9 +306,11 @@ function registerIpc() {
   handle('lib:save', (e, id, title, paras) => {
     const item = library.find((s) => s.id === id);
     if (!item) throw new Error('대본을 찾을 수 없습니다');
-    writeFileAtomic(scriptPath(id), rtf.toRtf(validParas(paras)));
+    const clean = validParas(paras);
+    writeFileAtomic(scriptPath(id), rtf.toRtf(clean));
     if (typeof title === 'string' && title.trim()) item.title = title.trim().slice(0, 200);
     item.updated = Date.now();
+    Object.assign(item, statsOf(clean));
     saveLibrary();
     return item;
   });
@@ -320,9 +360,11 @@ function registerIpc() {
     try {
       const item = library.find((s) => s.id === id);
       if (item) {
-        writeFileAtomic(scriptPath(id), rtf.toRtf(validParas(paras)));
+        const clean = validParas(paras);
+        writeFileAtomic(scriptPath(id), rtf.toRtf(clean));
         if (typeof title === 'string' && title.trim()) item.title = title.trim().slice(0, 200);
         item.updated = Date.now();
+        Object.assign(item, statsOf(clean));
         saveLibrary();
       }
       e.returnValue = true;
@@ -371,6 +413,9 @@ function registerIpc() {
   ipcMain.on('prompter:toggleFullscreen', () => {
     if (prompterWin && !prompterWin.isDestroyed()) prompterWin.setFullScreen(!prompterWin.isFullScreen());
   });
+  // 프롬프터 → 이어 읽기 위치 저장(닫힐 때는 동기로)
+  ipcMain.on('prompter:resume', (e, id, r) => { try { setResume(String(id), r); } catch {} });
+  ipcMain.on('prompter:resumeSync', (e, id, r) => { try { setResume(String(id), r); } catch {} e.returnValue = true; });
   ipcMain.on('prompter:closeSelf', () => { if (prompterWin && !prompterWin.isDestroyed()) prompterWin.close(); });
   // 프롬프터에서 바뀐 속도·글자 크기를 설정에 반영
   ipcMain.on('prompter:persist', (e, patch) => {

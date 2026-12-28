@@ -52,6 +52,7 @@ function applyLang() {
   updatePlayButton();
   renderFontOptions();
   renderDisplays();
+  renderLibrary();   // 카드의 글자 수·읽기 시간·날짜도 새 언어로
 }
 
 // ── 대본 ↔ 편집기 변환 ─────────────────────────────────────────
@@ -151,8 +152,17 @@ function renderLibrary() {
     li.setAttribute('role', 'option');
     if (s.id === currentId) li.classList.add('active');
     const t = document.createElement('span'); t.className = 't'; t.textContent = s.title || T.untitled;
-    const d = document.createElement('span'); d.className = 'd'; d.textContent = fmtDate(s.updated);
-    li.append(t, d);
+    const d = document.createElement('span'); d.className = 'd mono';
+    const mins = Number(s.mins) || 0;
+    d.textContent = `${fmt(T.chars, { n: (Number(s.chars) || 0).toLocaleString() })} · ${mins < 1 ? T.readTimeShort : fmt(T.readTime, { m: Math.round(mins).toLocaleString() })}`;
+    const w = document.createElement('span'); w.className = 'd when'; w.textContent = fmtDate(Math.max(s.updated || 0, s.used || 0));
+    li.append(t, d, w);
+    const p = s.resume && s.resume.pct > 0 && s.resume.pct < 100 ? Math.max(1, Math.round(s.resume.pct)) : 0;
+    if (p) {
+      const rd = document.createElement('span'); rd.className = 'rd'; const bar = document.createElement('span'); bar.style.width = p + '%'; rd.append(bar);
+      const rl = document.createElement('span'); rl.className = 'd mono rl'; rl.textContent = fmt(T.resumeLabel, { p });
+      li.append(rd, rl);
+    }
     li.addEventListener('click', () => selectScript(s.id));
     li.addEventListener('dblclick', () => startPrompter());
     li.addEventListener('dragstart', (e) => { dragId = s.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/x-script', s.id); });
@@ -382,6 +392,11 @@ api.prompter.onStatus((st) => {
   if (st.step !== S.speed && performance.now() - speedTouchedAt > 600) { S.speed = st.step; syncInputs(['speed']); }
   $('perf').textContent = fmt(T.perf, { fps: st.fps.toFixed(1), hz: st.hz.toFixed(1), d: st.drops.toFixed(1) });
 });
+api.lib.onChanged((next) => {
+  if (!Array.isArray(next)) return;
+  library = next;   // 이어 읽기 위치·최근 사용 시각이 바뀜
+  renderLibrary();
+});
 api.prompter.onClosed(() => {
   prompterOpen = false; prompterPlaying = false;
   updateStartButton(); updatePlayButton();
@@ -399,7 +414,7 @@ const RANGE_LABEL = {
   smooth: (v) => (+v).toFixed(2) + (T.seconds || 's'),
 };
 const INPUTS = ['speed', 'fontSize', 'lineHeight', 'margin', 'bold', 'align', 'textColor', 'bgColor', 'fontFamily',
-  'displayId', 'fullscreen', 'pixelSnap', 'evenSteps', 'mirrorH', 'mirrorV', 'showMarker', 'markerPos', 'markerColor', 'smooth', 'countdown', 'lang'];
+  'displayId', 'fullscreen', 'pixelSnap', 'evenSteps', 'mirrorH', 'mirrorV', 'showMarker', 'markerPos', 'markerColor', 'markerStyle', 'smooth', 'countdown', 'lang'];
 
 function syncInputs(keys = INPUTS) {
   for (const k of keys) {

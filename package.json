@@ -1,6 +1,6 @@
 {
   "name": "glide-prompter",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Smooth teleprompter for Windows and macOS",
   "main": "src/main.js",
   "scripts": {
